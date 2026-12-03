@@ -128,6 +128,38 @@ save_ternary_chart(fig, "output.png")
 - `config`: `dict | None`
   - 読み込んだ `config.json`（ユーザー設定含む）をベースに、指定した要素だけ上書きする辞書。
 
+### `create_double_ternary_chart(serieses_abc, serieses_acd=None, info=None, *, vertices=("A", "B", "C", "D"), vertex_descriptions=None, gap_pct=None, svg_images=None, config_path=None, config=None)`
+
+右側 `ABC`（上向き正三角形）と左側 `ACD`（逆さ正三角形）を横並びにした2連正三角形の `(Figure, Axes)` を作成します。
+
+- `serieses_abc`: 右側 `ABC` 用の系列辞書。座標基準は `A=(0, 0)`, `B=(100, 0)`, `C=(50, 50*sqrt(3))`。
+- `serieses_acd`: 左側 `ACD` 用の系列辞書。座標基準は `A=(0, 0)`, `C=(50, 50*sqrt(3))`, `D=(-50, 50*sqrt(3))`（3成分 `(a, c, d)` 合計100%からは `x = 0.5*(c - d)`, `y = (c + d)*sqrt(3)/2`）。描画時に `X` 座標が自動で `-gap_pct` シフトされます。
+  - `serieses_abc` と `serieses_acd` で同じ系列名を使うと、同一マーカーで描かれ凡例には1回だけ表示されます。
+- `info`: 左下テキストボックスの内容（`create_ternary_chart` と同じ形式）。
+- `vertices`: `(A, B, C, D)` の4頂点ラベル文字列。
+- `vertex_descriptions`: 凡例の上に表示する4頂点の説明（辞書または4要素タプル）。
+- `gap_pct`: 両三角形の AC 辺の水平間隔（AB=100 に対する %）。省略時は `config.json` の `double_ternary.gap_pct`（既定 `5.0`）。
+- 6辺それぞれの目盛線・ラベルの表示切替は `config.json` の `double_ternary.ticks.show_edge_marks` / `show_edge_labels` で設定できます（詳細は [CONFIG.md](CONFIG.md)）。
+
+```python
+from ternary_chart import create_double_ternary_chart, save_ternary_chart
+
+fig, ax = create_double_ternary_chart(
+    serieses_abc={"Series 1": {"X": [40.0], "Y": [17.32]}},
+    serieses_acd={"Series 1": {"X": [-5.0], "Y": [43.30]}},
+    info={"text": "Sample: Test-01", "fontsize": 10, "color": "#0F2B3C"},
+    vertices=("A", "B", "C", "D"),
+    vertex_descriptions={
+        "A": "Component 1",
+        "B": "Component 2",
+        "C": "Component 3",
+        "D": "Component 4",
+    },
+    gap_pct=5.0,
+)
+save_ternary_chart(fig, "double_output.png")
+```
+
 ### `add_svg_image(ax, svg, position, *, width=None, height=None, coords="axes", anchor=(0.5, 0.5), alpha=1.0, zorder=8, render_width=512)`
 
 任意の `Axes` 上に SVG 画像を配置します。
