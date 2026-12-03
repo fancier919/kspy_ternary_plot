@@ -1,0 +1,133 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8765,
+    "startup_timeout": 15.0,
+    "request_timeout": 30.0,
+    "preload_qt": true
+  },
+  "font": {
+    "family": ["BIZ UDGothic", "Meiryo", "sans-serif"]
+  },
+  "figure": {
+    "figsize": [6.5, 6.0],
+    "dpi": 150,
+    "pad_inches": 0.02,
+    "facecolor": "#FFFFFF",
+    "xlim": [-14.0, 114.0],
+    "ylim": [-12.0, 98.0],
+    "outer_border": {
+      "enabled": true,
+      "color": "#0F2B3C",
+      "linewidth": 1.2
+    }
+  },
+  "triangle": {
+    "edge_color": "#0F2B3C",
+    "edge_linewidth": 1.5
+  },
+  "grid": {
+    "steps": [10, 20, 30, 40, 50, 60, 70, 80, 90],
+    "color": "#666666",
+    "linewidth": 0.8,
+    "linestyle": "--",
+    "alpha": 0.8
+  },
+  "ticks": {
+    "steps": [20, 40, 60, 80],
+    "show_marks": true,
+    "mark_length": 2.0,
+    "mark_color": "#0F2B3C",
+    "mark_linewidth": 1.0,
+    "label_offset": 4.2,
+    "fontsize": 10,
+    "color": "#111111"
+  },
+  "vertices": {
+    "fontsize": 13,
+    "fontweight": "normal",
+    "color": "#111111",
+    "offset_left": 5.0,
+    "offset_right": 5.0,
+    "offset_top": 4.5
+  },
+  "info_box": {
+    "x": 0.03,
+    "y": 0.96,
+    "fontsize": 10,
+    "color": "#111111",
+    "facecolor": "#FFFFFF",
+    "edgecolor": "#0F2B3C",
+    "linewidth": 1.0,
+    "pad": 0.6
+  },
+  "vertex_box": {
+    "x": 0.97,
+    "y": 0.96,
+    "fontsize": 9.5,
+    "color": "#111111",
+    "frameon": false,
+    "facecolor": "#FFFFFF",
+    "edgecolor": "#0F2B3C",
+    "linewidth": 1.0,
+    "pad": 0.5,
+    "gap": 0.03
+  },
+  "legend": {
+    "loc": "upper right",
+    "bbox_to_anchor": [0.97, 0.96],
+    "fontsize": 9.5,
+    "title": null,
+    "frameon": true,
+    "fancybox": false,
+    "facecolor": "#FFFFFF",
+    "edgecolor": "#0F2B3C",
+    "framealpha": 1.0,
+    "linewidth": 1.0,
+    "borderpad": 0.6,
+    "handlelength": 0.8,
+    "handletextpad": 0.4
+  },
+  "series_styles": [
+    {
+      "marker": "o",
+      "markersize": 6.5,
+      "facecolor": "#1F77B4",
+      "edgecolor": "#1F77B4",
+      "edgewidth": 1.0,
+      "alpha": 0.9
+    },
+    {
+      "marker": "s",
+      "markersize": 6.5,
+      "facecolor": "#D62728",
+      "edgecolor": "#D62728",
+      "edgewidth": 1.0,
+      "alpha": 0.9
+    },
+    {
+      "marker": "^",
+      "markersize": 7.0,
+      "facecolor": "#2CA02C",
+      "edgecolor": "#2CA02C",
+      "edgewidth": 1.0,
+      "alpha": 0.9
+    },
+    {
+      "marker": "D",
+      "markersize": 6.0,
+      "facecolor": "#FF7F0E",
+      "edgecolor": "#FF7F0E",
+      "edgewidth": 1.0,
+      "alpha": 0.9
+    },
+    {
+      "marker": "v",
+      "markersize": 7.0,
+      "facecolor": "#9467BD",
+      "edgecolor": "#9467BD",
+      "edgewidth": 1.0,
+      "alpha": 0.9
+    }
+  ]
+}

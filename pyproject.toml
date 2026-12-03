@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ternary-chart"
+version = "0.1.0"
+description = "Equilateral ternary chart plotting helper using matplotlib."
+requires-python = ">=3.10"
+dependencies = [
+    "matplotlib>=3.8",
+    "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+svg = ["PySide6>=6.6"]
+excel = ["pywin32"]
+
+[project.scripts]
+ternary-chart-server = "ternary_chart.server:main"
+
+[tool.setuptools]
+packages = ["ternary_chart"]
+
+[tool.setuptools.package-data]
+ternary_chart = ["config.json"]

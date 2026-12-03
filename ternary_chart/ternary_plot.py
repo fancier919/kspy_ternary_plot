@@ -1,0 +1,789 @@
+from __future__ import annotations
+
+import importlib
+import io
+import json
+import math
+import shutil
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Literal
+
+import matplotlib.image as mpimg
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib import font_manager
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
+from matplotlib.image import AxesImage
+from matplotlib.legend import Legend
+from matplotlib.text import Text
+from numpy.typing import NDArray
+
+DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
+USER_CONFIG_PATH = Path.home() / ".plt_ternary" / "config.json"
+MAX_SERIES = 5
+SQRT3 = math.sqrt(3.0)
+TRIANGLE_HEIGHT = 100.0 * SQRT3 / 2.0  # 86.60254037844386
+GENERIC_FONT_FAMILIES = {"sans-serif", "serif", "monospace", "cursive", "fantasy"}
+
+
+@lru_cache(maxsize=1)
+def _get_installed_fonts() -> frozenset[str]:
+    """Return cached set of font family names known to matplotlib."""
+    return frozenset(f.name for f in font_manager.fontManager.ttflist)
+
+
+def _resolve_font_family(
+    font_family: str | list[str] | None,
+) -> str | list[str] | None:
+    """Filter configured font names to those installed in matplotlib."""
+    if not font_family:
+        return None
+    candidates = [font_family] if isinstance(font_family, str) else list(font_family)
+    installed = _get_installed_fonts()
+    resolved = [
+        name
+        for name in candidates
+        if name in installed or name in GENERIC_FONT_FAMILIES
+    ]
+    return resolved or None
+
+
+def _get_renderer(fig: Figure) -> Any:
+    """Obtain a matplotlib renderer without triggering a full canvas draw."""
+    canvas = fig.canvas
+    get_renderer = getattr(canvas, "get_renderer", None)
+    if callable(get_renderer):
+        return get_renderer()
+    canvas.draw()
+    get_renderer_after = getattr(canvas, "get_renderer", None)
+    if callable(get_renderer_after):
+        return get_renderer_after()
+    raise RuntimeError("Could not obtain a renderer from the matplotlib canvas.")
+
+
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Recursively merge override dict into a copy of base dict."""
+    merged = dict(base)
+    for key, value in override.items():
+        base_value = merged.get(key)
+        if isinstance(base_value, dict) and isinstance(value, dict):
+            merged[key] = _deep_merge(base_value, value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def init_user_config(*, overwrite: bool = False) -> Path:
+    """Copy the bundled default config.json to USER_CONFIG_PATH.
+
+    Args:
+        overwrite: Overwrite if USER_CONFIG_PATH already exists.
+
+    Returns:
+        Path to USER_CONFIG_PATH.
+    """
+    USER_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if overwrite or not USER_CONFIG_PATH.exists():
+        shutil.copy2(DEFAULT_CONFIG_PATH, USER_CONFIG_PATH)
+    return USER_CONFIG_PATH
+
+
+def load_config(config_path: str | Path | None = None) -> dict[str, Any]:
+    """Load chart configuration from JSON with user-config fallback.
+
+    Resolution order when config_path is omitted:
+    1. USER_CONFIG_PATH (~/.plt_ternary/config.json) if it exists
+    2. Bundled DEFAULT_CONFIG_PATH
+
+    User/custom settings are deep-merged on top of the bundled defaults,
+    so partial config files are also valid.
+    """
+    with DEFAULT_CONFIG_PATH.open("r", encoding="utf-8") as f:
+        default_cfg: dict[str, Any] = json.load(f)
+
+    if config_path is not None:
+        target = Path(config_path)
+        with target.open("r", encoding="utf-8") as f:
+            override_cfg: dict[str, Any] = json.load(f)
+        return _deep_merge(default_cfg, override_cfg)
+
+    if USER_CONFIG_PATH.exists():
+        with USER_CONFIG_PATH.open("r", encoding="utf-8") as f:
+            user_cfg: dict[str, Any] = json.load(f)
+        return _deep_merge(default_cfg, user_cfg)
+
+    return default_cfg
+
+
+def _draw_triangle_base(
+    ax: Axes,
+    vertices: tuple[str, str, str],
+    cfg: dict[str, Any],
+) -> None:
+    """Draw equilateral triangle frame (0..100%), dashed grid, ticks, and labels."""
+    tri_cfg = cfg["triangle"]
+    grid_cfg = cfg["grid"]
+    tick_cfg = cfg["ticks"]
+    vert_cfg = cfg["vertices"]
+
+    # Equilateral triangle vertices in % units:
+    # A (bottom-left) = (0, 0), B (bottom-right) = (100, 0), C (top) = (50, 50*sqrt(3))
+    v_a = (0.0, 0.0)
+    v_b = (100.0, 0.0)
+    v_c = (50.0, TRIANGLE_HEIGHT)
+
+    # Outer triangle edges
+    ax.plot(
+        [v_a[0], v_b[0], v_c[0], v_a[0]],
+        [v_a[1], v_b[1], v_c[1], v_a[1]],
+        color=tri_cfg["edge_color"],
+        linewidth=tri_cfg["edge_linewidth"],
+        zorder=2,
+    )
+
+    grid_steps = grid_cfg["steps"]
+    tick_steps = tick_cfg.get("steps", grid_steps)
+    tick_len = tick_cfg["mark_length"]
+    label_offset = tick_cfg["label_offset"]
+    show_marks = tick_cfg.get("show_marks", True)
+
+    # Unit direction vectors for tick extensions (extending each grid line outward)
+    # Bottom edge (B ticks): extend B-constant line downward-left (-0.5, -sqrt(3)/2)
+    vec_bottom = (-0.5, -SQRT3 / 2.0)
+    # Right edge (C ticks): extend C-constant horizontal line rightward (+1, 0)
+    vec_right = (1.0, 0.0)
+    # Left edge (A ticks): extend A-constant line upward-left (-0.5, +sqrt(3)/2)
+    vec_left = (-0.5, SQRT3 / 2.0)
+
+    # --- Dashed Grid Lines ---
+    for t in grid_steps:
+        # 1. C = t% (horizontal line from left edge to right edge)
+        p_left_c = (t * 0.5, t * SQRT3 / 2.0)
+        p_right_c = (100.0 - t * 0.5, t * SQRT3 / 2.0)
+        ax.plot(
+            [p_left_c[0], p_right_c[0]],
+            [p_left_c[1], p_right_c[1]],
+            color=grid_cfg["color"],
+            linewidth=grid_cfg["linewidth"],
+            linestyle=grid_cfg["linestyle"],
+            alpha=grid_cfg["alpha"],
+            zorder=1,
+        )
+
+        # 2. A = t% (line from bottom edge at x=100-t to left edge at C=100-t)
+        p_bottom_a = (100.0 - t, 0.0)
+        p_left_a = ((100.0 - t) * 0.5, (100.0 - t) * SQRT3 / 2.0)
+        ax.plot(
+            [p_bottom_a[0], p_left_a[0]],
+            [p_bottom_a[1], p_left_a[1]],
+            color=grid_cfg["color"],
+            linewidth=grid_cfg["linewidth"],
+            linestyle=grid_cfg["linestyle"],
+            alpha=grid_cfg["alpha"],
+            zorder=1,
+        )
+
+        # 3. B = t% (line from bottom edge at x=t to right edge at C=100-t)
+        p_bottom_b = (float(t), 0.0)
+        p_right_b = (50.0 + t * 0.5, (100.0 - t) * SQRT3 / 2.0)
+        ax.plot(
+            [p_bottom_b[0], p_right_b[0]],
+            [p_bottom_b[1], p_right_b[1]],
+            color=grid_cfg["color"],
+            linewidth=grid_cfg["linewidth"],
+            linestyle=grid_cfg["linestyle"],
+            alpha=grid_cfg["alpha"],
+            zorder=1,
+        )
+
+    # --- Ticks & Labels ---
+    label_dist = (tick_len if show_marks else 0.0) + label_offset
+    for t in tick_steps:
+        p_bottom_b = (float(t), 0.0)
+        p_right_c = (100.0 - t * 0.5, t * SQRT3 / 2.0)
+        p_left_a = ((100.0 - t) * 0.5, (100.0 - t) * SQRT3 / 2.0)
+
+        # Bottom edge: B = t% at (t, 0), extended along vec_bottom
+        if show_marks:
+            ax.plot(
+                [p_bottom_b[0], p_bottom_b[0] + vec_bottom[0] * tick_len],
+                [p_bottom_b[1], p_bottom_b[1] + vec_bottom[1] * tick_len],
+                color=tick_cfg["mark_color"],
+                linewidth=tick_cfg["mark_linewidth"],
+                zorder=3,
+            )
+        ax.text(
+            p_bottom_b[0] + vec_bottom[0] * label_dist,
+            p_bottom_b[1] + vec_bottom[1] * label_dist,
+            str(t),
+            fontsize=tick_cfg["fontsize"],
+            color=tick_cfg["color"],
+            ha="center",
+            va="center",
+        )
+
+        # Right edge: C = t% at p_right_c, extended along vec_right
+        if show_marks:
+            ax.plot(
+                [p_right_c[0], p_right_c[0] + vec_right[0] * tick_len],
+                [p_right_c[1], p_right_c[1] + vec_right[1] * tick_len],
+                color=tick_cfg["mark_color"],
+                linewidth=tick_cfg["mark_linewidth"],
+                zorder=3,
+            )
+        ax.text(
+            p_right_c[0] + vec_right[0] * label_dist,
+            p_right_c[1] + vec_right[1] * label_dist,
+            str(t),
+            fontsize=tick_cfg["fontsize"],
+            color=tick_cfg["color"],
+            ha="center",
+            va="center",
+        )
+
+        # Left edge: A = t% at p_left_a, extended along vec_left
+        if show_marks:
+            ax.plot(
+                [p_left_a[0], p_left_a[0] + vec_left[0] * tick_len],
+                [p_left_a[1], p_left_a[1] + vec_left[1] * tick_len],
+                color=tick_cfg["mark_color"],
+                linewidth=tick_cfg["mark_linewidth"],
+                zorder=3,
+            )
+        ax.text(
+            p_left_a[0] + vec_left[0] * label_dist,
+            p_left_a[1] + vec_left[1] * label_dist,
+            str(t),
+            fontsize=tick_cfg["fontsize"],
+            color=tick_cfg["color"],
+            ha="center",
+            va="center",
+        )
+
+    # Vertex labels (A: bottom-left, B: bottom-right, C: top)
+    label_a, label_b, label_c = vertices
+    ax.text(
+        v_a[0] - vert_cfg["offset_left"],
+        v_a[1],
+        label_a,
+        fontsize=vert_cfg["fontsize"],
+        fontweight=vert_cfg["fontweight"],
+        color=vert_cfg["color"],
+        ha="right",
+        va="center",
+    )
+    ax.text(
+        v_b[0] + vert_cfg["offset_right"],
+        v_b[1],
+        label_b,
+        fontsize=vert_cfg["fontsize"],
+        fontweight=vert_cfg["fontweight"],
+        color=vert_cfg["color"],
+        ha="left",
+        va="center",
+    )
+    ax.text(
+        v_c[0],
+        v_c[1] + vert_cfg["offset_top"],
+        label_c,
+        fontsize=vert_cfg["fontsize"],
+        fontweight=vert_cfg["fontweight"],
+        color=vert_cfg["color"],
+        ha="center",
+        va="bottom",
+    )
+
+
+def _plot_series(
+    ax: Axes,
+    serieses: dict[str, dict[str, list[float]]],
+    cfg: dict[str, Any],
+) -> None:
+    """Plot up to 5 series using marker styles defined in config."""
+    if len(serieses) > MAX_SERIES:
+        raise ValueError(
+            f"Maximum {MAX_SERIES} series are supported, got {len(serieses)}."
+        )
+
+    styles = cfg["series_styles"]
+    if len(styles) < len(serieses):
+        raise ValueError(
+            f"Config defines only {len(styles)} series_styles, "
+            f"but {len(serieses)} series were provided."
+        )
+
+    for idx, (name, coords) in enumerate(serieses.items()):
+        if "X" not in coords or "Y" not in coords:
+            raise KeyError(
+                f"Series '{name}' must contain 'X' and 'Y' keys."
+            )
+        xs = coords["X"]
+        ys = coords["Y"]
+        if len(xs) != len(ys):
+            raise ValueError(
+                f"Series '{name}' has mismatched lengths: "
+                f"len(X)={len(xs)}, len(Y)={len(ys)}."
+            )
+
+        style = styles[idx]
+        ax.plot(
+            xs,
+            ys,
+            label=name,
+            linestyle="none",
+            marker=style["marker"],
+            markersize=style["markersize"],
+            markerfacecolor=style["facecolor"],
+            markeredgecolor=style["edgecolor"],
+            markeredgewidth=style["edgewidth"],
+            alpha=style.get("alpha", 1.0),
+            zorder=5,
+        )
+
+
+def _draw_info_box(
+    ax: Axes,
+    info: dict[str, str | float] | None,
+    cfg: dict[str, Any],
+) -> None:
+    """Draw the top-left information text box."""
+    if not info:
+        return
+
+    text = str(info.get("text", ""))
+    if not text:
+        return
+
+    box_cfg = cfg["info_box"]
+    fontsize = info.get("fontsize", box_cfg["fontsize"])
+    color = str(info.get("color", box_cfg["color"]))
+    text_kwargs: dict[str, Any] = {
+        "transform": ax.transAxes,
+        "fontsize": fontsize,
+        "color": color,
+        "ha": "left",
+        "va": "top",
+        "bbox": {
+            "boxstyle": f"square,pad={box_cfg['pad']}",
+            "facecolor": box_cfg["facecolor"],
+            "edgecolor": box_cfg["edgecolor"],
+            "linewidth": box_cfg["linewidth"],
+        },
+        "zorder": 10,
+    }
+    if "fontfamily" in info:
+        text_kwargs["fontfamily"] = info["fontfamily"]
+
+    ax.text(
+        box_cfg["x"],
+        box_cfg["y"],
+        text,
+        **text_kwargs,
+    )
+
+
+def _draw_vertex_box(
+    ax: Axes,
+    vertex_descriptions: dict[str, str] | tuple[str, str, str] | None,
+    vertices: tuple[str, str, str],
+    cfg: dict[str, Any],
+) -> Text | None:
+    """Draw the top-right vertex description box (e.g. A: Component 1)."""
+    if not vertex_descriptions:
+        return None
+
+    if isinstance(vertex_descriptions, dict):
+        lines = [f"{k}: {v}" for k, v in vertex_descriptions.items()]
+    else:
+        lines = [
+            f"{k}: {v}"
+            for k, v in zip(vertices, vertex_descriptions, strict=True)
+        ]
+
+    text = "\n".join(lines)
+    if not text:
+        return None
+
+    vbox_cfg = cfg.get("vertex_box", {})
+    x = vbox_cfg.get("x", 0.97)
+    y = vbox_cfg.get("y", 0.96)
+    fontsize = vbox_cfg.get("fontsize", 9.5)
+    color = vbox_cfg.get("color", "#111111")
+    frameon = vbox_cfg.get("frameon", True)
+
+    text_kwargs: dict[str, Any] = {
+        "transform": ax.transAxes,
+        "fontsize": fontsize,
+        "color": color,
+        "ha": "right",
+        "va": "top",
+        "multialignment": "left",
+        "zorder": 10,
+    }
+    if frameon:
+        text_kwargs["bbox"] = {
+            "boxstyle": f"square,pad={vbox_cfg.get('pad', 0.5)}",
+            "facecolor": vbox_cfg.get("facecolor", "#FFFFFF"),
+            "edgecolor": vbox_cfg.get("edgecolor", "#0F2B3C"),
+            "linewidth": vbox_cfg.get("linewidth", 1.0),
+        }
+
+    return ax.text(x, y, text, **text_kwargs)
+
+
+def _draw_legend(
+    ax: Axes,
+    has_series: bool,
+    cfg: dict[str, Any],
+    *,
+    y_override: float | None = None,
+) -> Legend | None:
+    """Draw the top-right legend."""
+    if not has_series:
+        return None
+
+    leg_cfg = cfg["legend"]
+    anchor_x = float(leg_cfg["bbox_to_anchor"][0])
+    anchor_y = float(leg_cfg["bbox_to_anchor"][1])
+    if y_override is not None:
+        anchor_y = y_override
+
+    legend = ax.legend(
+        loc=leg_cfg["loc"],
+        bbox_to_anchor=(anchor_x, anchor_y),
+        borderaxespad=0.0,
+        fontsize=leg_cfg["fontsize"],
+        title=leg_cfg.get("title"),
+        frameon=leg_cfg["frameon"],
+        fancybox=leg_cfg["fancybox"],
+        facecolor=leg_cfg["facecolor"],
+        edgecolor=leg_cfg["edgecolor"],
+        framealpha=leg_cfg["framealpha"],
+        borderpad=leg_cfg["borderpad"],
+        handlelength=leg_cfg.get("handlelength", 0.8),
+        handletextpad=leg_cfg.get("handletextpad", 0.4),
+    )
+    if leg_cfg["frameon"]:
+        legend.get_frame().set_linewidth(leg_cfg["linewidth"])
+        legend.set_zorder(10)
+    return legend
+
+
+def _read_svg_bytes(svg: str | Path) -> bytes:
+    """Read SVG bytes from a file path or raw SVG XML string."""
+    if isinstance(svg, Path):
+        return svg.read_bytes()
+    if svg.lstrip().startswith("<"):
+        return svg.encode("utf-8")
+    return Path(svg).read_bytes()
+
+
+def _render_svg_to_rgba(
+    svg_bytes: bytes,
+    render_width: int = 512,
+) -> NDArray[Any]:
+    """Rasterize SVG bytes into an RGBA numpy array (H, W, 4)."""
+    try:
+        from PySide6.QtCore import QByteArray, Qt
+        from PySide6.QtGui import QGuiApplication, QImage, QPainter
+        from PySide6.QtSvg import QSvgRenderer
+
+        app = QGuiApplication.instance()
+        if app is None:
+            app = QGuiApplication([])
+
+        renderer = QSvgRenderer(QByteArray(svg_bytes))
+        if not renderer.isValid():
+            raise ValueError("Invalid SVG content.")
+
+        default_size = renderer.defaultSize()
+        w0 = default_size.width() if default_size.width() > 0 else 100
+        h0 = default_size.height() if default_size.height() > 0 else 100
+        img_w = max(1, render_width)
+        img_h = max(1, round(img_w * (h0 / w0)))
+
+        image = QImage(img_w, img_h, QImage.Format.Format_RGBA8888)
+        image.fill(Qt.GlobalColor.transparent)
+
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        renderer.render(painter)
+        painter.end()
+
+        buf = memoryview(image.constBits())
+        arr = (
+            np.frombuffer(buf, dtype=np.uint8)
+            .reshape((img_h, image.bytesPerLine()))[:, : img_w * 4]
+            .reshape((img_h, img_w, 4))
+            .copy()
+        )
+        return arr
+    except ImportError:
+        pass
+
+    try:
+        cairosvg = importlib.import_module("cairosvg")
+        png_bytes = cairosvg.svg2png(
+            bytestring=svg_bytes,
+            output_width=render_width,
+        )
+        if not isinstance(png_bytes, bytes):
+            raise TypeError("cairosvg.svg2png did not return bytes.")
+        return mpimg.imread(io.BytesIO(png_bytes), format="png")
+    except ImportError as exc:
+        raise RuntimeError(
+            "Rendering SVG requires PySide6 (QtSvg) or cairosvg."
+        ) from exc
+
+
+def add_svg_image(
+    ax: Axes,
+    svg: str | Path,
+    position: tuple[float, float],
+    *,
+    width: float | None = None,
+    height: float | None = None,
+    coords: Literal["axes", "data"] = "axes",
+    anchor: tuple[float, float] = (0.5, 0.5),
+    alpha: float = 1.0,
+    zorder: float = 8,
+    render_width: int = 512,
+) -> AxesImage:
+    """Place an SVG image (file path or SVG string) at an arbitrary position.
+
+    Args:
+        ax: Target Matplotlib Axes.
+        svg: Path to an .svg file or raw SVG XML string.
+        position: (x, y) placement coordinate.
+            - coords="axes": normalized axes coordinates in [0.0, 1.0].
+            - coords="data": % coordinates (A=(0, 0), B=(100, 0), C=(50, 50*sqrt(3))).
+        width: Display width in the chosen coordinate system (axes fraction or % units).
+            If omitted and height is given, computed preserving SVG aspect ratio.
+            If both are omitted, defaults to 0.15 (axes) or 15.0 (data).
+        height: Display height in the chosen coordinate system.
+        coords: Coordinate system for position/width/height ("axes" or "data").
+        anchor: Anchor point inside the image in [0.0, 1.0], e.g.
+            (0.5, 0.5) center, (0.0, 0.0) bottom-left, (0.0, 1.0) top-left.
+        alpha: Opacity (0.0 to 1.0).
+        zorder: Drawing order.
+        render_width: Rasterization width in pixels for crisp rendering.
+
+    Returns:
+        The created AxesImage artist.
+    """
+    svg_bytes = _read_svg_bytes(svg)
+    rgba = _render_svg_to_rgba(svg_bytes, render_width=render_width)
+    img_h, img_w = rgba.shape[:2]
+    svg_aspect = img_h / img_w
+
+    xlim = ax.get_xlim()
+    ylim = ax.get_ylim()
+    x_span = xlim[1] - xlim[0]
+    y_span = ylim[1] - ylim[0]
+
+    px, py = position
+    if coords == "axes":
+        cx = xlim[0] + px * x_span
+        cy = ylim[0] + py * y_span
+        if width is not None and height is not None:
+            data_w = float(width) * x_span
+            data_h = float(height) * y_span
+        elif width is not None:
+            data_w = float(width) * x_span
+            data_h = data_w * svg_aspect
+        elif height is not None:
+            data_h = float(height) * y_span
+            data_w = data_h / svg_aspect
+        else:
+            data_w = 0.15 * x_span
+            data_h = data_w * svg_aspect
+    elif coords == "data":
+        cx, cy = px, py
+        if width is not None and height is not None:
+            data_w = float(width)
+            data_h = float(height)
+        elif width is not None:
+            data_w = float(width)
+            data_h = data_w * svg_aspect
+        elif height is not None:
+            data_h = float(height)
+            data_w = data_h / svg_aspect
+        else:
+            data_w = 15.0
+            data_h = data_w * svg_aspect
+    else:
+        raise ValueError(f"Unsupported coords '{coords}'. Expected 'axes' or 'data'.")
+
+    ax_f, ay_f = anchor
+    x0 = cx - data_w * ax_f
+    x1 = x0 + data_w
+    y0 = cy - data_h * ay_f
+    y1 = y0 + data_h
+
+    artist = ax.imshow(
+        rgba,
+        extent=(x0, x1, y0, y1),
+        aspect="equal",
+        alpha=alpha,
+        zorder=zorder,
+        interpolation="antialiased",
+    )
+    ax.set_xlim(xlim)
+    ax.set_ylim(ylim)
+    return artist
+
+
+def create_ternary_chart(
+    serieses: dict[str, dict[str, list[float]]],
+    info: dict[str, str | float] | None = None,
+    *,
+    vertices: tuple[str, str, str] = ("A", "B", "C"),
+    vertex_descriptions: dict[str, str] | tuple[str, str, str] | None = None,
+    svg_images: list[dict[str, Any]] | None = None,
+    config_path: str | Path | None = None,
+    config: dict[str, Any] | None = None,
+) -> tuple[Figure, Axes]:
+    """Create a ternary plot figure and axes using pre-converted % (X, Y) coordinates.
+
+    Args:
+        serieses: Mapping of series name -> {"X": [...], "Y": [...]} in % coordinates
+            where A=(0, 0), B=(100, 0), C=(50, 50*sqrt(3)). Up to 5 series.
+        info: Dictionary for the top-left text box, e.g.
+            {"text": "...", "fontsize": 10, "color": "#111111"}.
+        vertices: Labels for (bottom-left, bottom-right, top) vertices.
+        vertex_descriptions: Optional mapping ({"A": "Component 1", ...})
+            or 3-tuple of descriptions displayed above the legend.
+        svg_images: Optional list of dicts forwarded to add_svg_image(ax, **item), e.g.
+            [{"svg": "logo.svg", "position": (0.04, 0.04), "width": 0.12}].
+        config_path: Optional path to a custom JSON config file.
+        config: Optional config dict merged on top of loaded config.json
+            (overrides only the specified keys).
+
+    Returns:
+        Tuple of (Figure, Axes).
+    """
+    base_cfg = load_config(config_path)
+    cfg = _deep_merge(base_cfg, config) if config is not None else base_cfg
+    fig_cfg = cfg["figure"]
+    font_cfg = cfg.get("font", {})
+
+    rc_params: dict[Any, Any] = {"axes.unicode_minus": False}
+    font_family = _resolve_font_family(font_cfg.get("family"))
+    if font_family:
+        rc_params["font.family"] = font_family
+
+    with plt.rc_context(rc_params):
+        figsize = (float(fig_cfg["figsize"][0]), float(fig_cfg["figsize"][1]))
+        fig, ax = plt.subplots(
+            figsize=figsize,
+            dpi=fig_cfg["dpi"],
+            facecolor=fig_cfg["facecolor"],
+        )
+        ax.set_facecolor(fig_cfg["facecolor"])
+        ax.set_aspect("equal", adjustable="box")
+        ax.set_xlim(*fig_cfg["xlim"])
+        ax.set_ylim(*fig_cfg["ylim"])
+
+        # Hide default axis ticks; optionally show outer rectangular border
+        ax.set_xticks([])
+        ax.set_yticks([])
+        border_cfg = fig_cfg["outer_border"]
+        for spine in ax.spines.values():
+            if border_cfg["enabled"]:
+                spine.set_visible(True)
+                spine.set_color(border_cfg["color"])
+                spine.set_linewidth(border_cfg["linewidth"])
+            else:
+                spine.set_visible(False)
+
+        _draw_triangle_base(ax, vertices, cfg)
+        _plot_series(ax, serieses, cfg)
+        _draw_info_box(ax, info, cfg)
+        vertex_text = _draw_vertex_box(ax, vertex_descriptions, vertices, cfg)
+
+        fig.tight_layout()
+
+        legend_y_override: float | None = None
+        vbox_axes = None
+        renderer = None
+        if vertex_text is not None:
+            renderer = _get_renderer(fig)
+            bbox_patch = vertex_text.get_bbox_patch()
+            if bbox_patch is not None:
+                vertex_text.update_bbox_position_size(renderer)
+                bbox_disp = bbox_patch.get_window_extent(renderer=renderer)
+            else:
+                bbox_disp = vertex_text.get_window_extent(renderer=renderer)
+            vbox_axes = ax.transAxes.inverted().transform_bbox(bbox_disp)
+            gap = cfg.get("vertex_box", {}).get("gap", 0.03)
+            legend_y_override = float(vbox_axes.y0) - gap
+
+        legend = _draw_legend(ax, bool(serieses), cfg, y_override=legend_y_override)
+
+        if (
+            vertex_text is not None
+            and legend is not None
+            and vbox_axes is not None
+            and renderer is not None
+        ):
+            leg_disp = legend.get_window_extent(renderer=renderer)
+            leg_axes = ax.transAxes.inverted().transform_bbox(leg_disp)
+            if leg_axes.width > vbox_axes.width:
+                # Legend is wider: align left edges
+                vertex_text.set_horizontalalignment("left")
+                vertex_text.set_x(float(leg_axes.x0))
+            else:
+                # Vertex description is wider (or equal): align right edges
+                vertex_text.set_horizontalalignment("right")
+                vertex_text.set_x(float(leg_axes.x1))
+
+        if svg_images:
+            for item in svg_images:
+                add_svg_image(ax, **item)
+
+    return fig, ax
+
+
+def save_ternary_chart(
+    fig: Figure,
+    output_path: str | Path,
+    *,
+    dpi: int | None = None,
+    pad_inches: float | None = None,
+    transparent: bool = False,
+    close: bool = True,
+) -> Path:
+    """Save a created ternary chart Figure to an image file.
+
+    Args:
+        fig: Matplotlib Figure returned by create_ternary_chart.
+        output_path: Destination image path (e.g. .png, .svg, .pdf).
+        dpi: Output DPI. Uses fig.dpi when omitted.
+        pad_inches: Outer margin in inches around the tight bounding box.
+            Uses config.json figure.pad_inches (default 0.02) when omitted.
+        transparent: Whether to save with a transparent background.
+        close: Whether to close the figure after saving.
+
+    Returns:
+        Resolved Path to the saved file.
+    """
+    out = Path(output_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    resolved_pad = (
+        float(pad_inches)
+        if pad_inches is not None
+        else float(load_config().get("figure", {}).get("pad_inches", 0.02))
+    )
+    fig.savefig(
+        out,
+        dpi=dpi if dpi is not None else fig.dpi,
+        bbox_inches="tight",
+        pad_inches=resolved_pad,
+        transparent=transparent,
+    )
+    if close:
+        plt.close(fig)
+    return out.resolve()
