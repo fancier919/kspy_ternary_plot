@@ -129,5 +129,50 @@
       "edgewidth": 1.0,
       "alpha": 0.9
     }
-  ]
+  ],
+  "double_ternary": {
+    "gap_pct": 5.0,
+    "figure": {
+      "figsize": [9.5, 5.8],
+      "xlim": [-68.0, 114.0],
+      "ylim": [-12.0, 98.0]
+    },
+    "vertices": {
+      "offset_bottom": 4.5,
+      "offset_top": 4.5,
+      "offset_left": 5.0,
+      "offset_right": 5.0
+    },
+    "ticks": {
+      "show_edge_marks": {
+        "ab": true,
+        "bc": true,
+        "ca": true,
+        "cd": true,
+        "da": true,
+        "ac": false
+      },
+      "show_edge_labels": {
+        "ab": true,
+        "bc": true,
+        "ca": false,
+        "cd": true,
+        "da": true,
+        "ac": false
+      }
+    },
+    "info_box": {
+      "x": 0.02,
+      "y": 0.04,
+      "ha": "left",
+      "va": "bottom"
+    },
+    "vertex_box": {
+      "x": 0.98,
+      "y": 0.96
+    },
+    "legend": {
+      "bbox_to_anchor": [0.98, 0.96]
+    }
+  }
 }

@@ -22,7 +22,6 @@ from numpy.typing import NDArray
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
 USER_CONFIG_PATH = Path.home() / ".plt_ternary" / "config.json"
-MAX_SERIES = 5
 SQRT3 = math.sqrt(3.0)
 TRIANGLE_HEIGHT = 100.0 * SQRT3 / 2.0  # 86.60254037844386
 GENERIC_FONT_FAMILIES = {"sans-serif", "serif", "monospace", "cursive", "fantasy"}
@@ -301,12 +300,7 @@ def _plot_series(
     serieses: dict[str, dict[str, list[float]]],
     cfg: dict[str, Any],
 ) -> None:
-    """Plot up to 5 series using marker styles defined in config."""
-    if len(serieses) > MAX_SERIES:
-        raise ValueError(
-            f"Maximum {MAX_SERIES} series are supported, got {len(serieses)}."
-        )
-
+    """Plot series using marker styles defined in config."""
     styles = cfg["series_styles"]
     if len(styles) < len(serieses):
         raise ValueError(
@@ -348,7 +342,7 @@ def _draw_info_box(
     info: dict[str, str | float] | None,
     cfg: dict[str, Any],
 ) -> None:
-    """Draw the top-left information text box."""
+    """Draw the information text box."""
     if not info:
         return
 
@@ -363,8 +357,8 @@ def _draw_info_box(
         "transform": ax.transAxes,
         "fontsize": fontsize,
         "color": color,
-        "ha": "left",
-        "va": "top",
+        "ha": box_cfg.get("ha", "left"),
+        "va": box_cfg.get("va", "top"),
         "bbox": {
             "boxstyle": f"square,pad={box_cfg['pad']}",
             "facecolor": box_cfg["facecolor"],
@@ -386,8 +380,8 @@ def _draw_info_box(
 
 def _draw_vertex_box(
     ax: Axes,
-    vertex_descriptions: dict[str, str] | tuple[str, str, str] | None,
-    vertices: tuple[str, str, str],
+    vertex_descriptions: dict[str, str] | tuple[str, ...] | None,
+    vertices: tuple[str, ...],
     cfg: dict[str, Any],
 ) -> Text | None:
     """Draw the top-right vertex description box (e.g. A: Component 1)."""
@@ -650,7 +644,8 @@ def create_ternary_chart(
 
     Args:
         serieses: Mapping of series name -> {"X": [...], "Y": [...]} in % coordinates
-            where A=(0, 0), B=(100, 0), C=(50, 50*sqrt(3)). Up to 5 series.
+            where A=(0, 0), B=(100, 0), C=(50, 50*sqrt(3)).
+            Number of series is limited only by config.json series_styles.
         info: Dictionary for the top-left text box, e.g.
             {"text": "...", "fontsize": 10, "color": "#111111"}.
         vertices: Labels for (bottom-left, bottom-right, top) vertices.
@@ -737,6 +732,442 @@ def create_ternary_chart(
                 vertex_text.set_x(float(leg_axes.x0))
             else:
                 # Vertex description is wider (or equal): align right edges
+                vertex_text.set_horizontalalignment("right")
+                vertex_text.set_x(float(leg_axes.x1))
+
+        if svg_images:
+            for item in svg_images:
+                add_svg_image(ax, **item)
+
+    return fig, ax
+
+
+def _draw_double_triangle_base(
+    ax: Axes,
+    vertices: tuple[str, str, str, str],
+    gap_pct: float,
+    cfg: dict[str, Any],
+) -> None:
+    """Draw double equilateral triangles: ACD (left, inverted) and ABC (right)."""
+    tri_cfg = cfg["triangle"]
+    grid_cfg = cfg["grid"]
+    tick_cfg = cfg["ticks"]
+    vert_cfg = cfg["vertices"]
+
+    legacy_edges = tick_cfg.get("show_edges", {})
+    default_marks = {
+        "ab": True,
+        "bc": True,
+        "ca": True,
+        "cd": True,
+        "da": True,
+        "ac": False,
+    }
+    default_labels = {
+        "ab": True,
+        "bc": True,
+        "ca": False,
+        "cd": True,
+        "da": True,
+        "ac": False,
+    }
+    show_edge_marks = {
+        **default_marks,
+        **legacy_edges,
+        **tick_cfg.get("show_edge_marks", {}),
+    }
+    show_edge_labels = {
+        **default_labels,
+        **legacy_edges,
+        **tick_cfg.get("show_edge_labels", {}),
+    }
+
+    # Right triangle ABC: A=(0,0), B=(100,0), C=(50, H)
+    v_a = (0.0, 0.0)
+    v_b = (100.0, 0.0)
+    v_c = (50.0, TRIANGLE_HEIGHT)
+
+    # Left triangle ACD shifted left by gap_pct:
+    # A'=(-gap, 0), C'=(50-gap, H), D=(-50-gap, H)
+    g = float(gap_pct)
+    v_a_left = (-g, 0.0)
+    v_c_left = (50.0 - g, TRIANGLE_HEIGHT)
+    v_d = (-50.0 - g, TRIANGLE_HEIGHT)
+
+    for pts in ([v_a, v_b, v_c, v_a], [v_a_left, v_c_left, v_d, v_a_left]):
+        ax.plot(
+            [p[0] for p in pts],
+            [p[1] for p in pts],
+            color=tri_cfg["edge_color"],
+            linewidth=tri_cfg["edge_linewidth"],
+            zorder=2,
+        )
+
+    grid_steps = grid_cfg["steps"]
+    tick_steps = tick_cfg.get("steps", grid_steps)
+    tick_len = tick_cfg["mark_length"]
+    label_offset = tick_cfg["label_offset"]
+    show_marks = tick_cfg.get("show_marks", True)
+
+    # --- Dashed Grid Lines for ABC (right) ---
+    for t in grid_steps:
+        # C = t%
+        ax.plot(
+            [t * 0.5, 100.0 - t * 0.5],
+            [t * SQRT3 / 2.0, t * SQRT3 / 2.0],
+            color=grid_cfg["color"],
+            linewidth=grid_cfg["linewidth"],
+            linestyle=grid_cfg["linestyle"],
+            alpha=grid_cfg["alpha"],
+            zorder=1,
+        )
+        # A = t%
+        ax.plot(
+            [100.0 - t, (100.0 - t) * 0.5],
+            [0.0, (100.0 - t) * SQRT3 / 2.0],
+            color=grid_cfg["color"],
+            linewidth=grid_cfg["linewidth"],
+            linestyle=grid_cfg["linestyle"],
+            alpha=grid_cfg["alpha"],
+            zorder=1,
+        )
+        # B = t%
+        ax.plot(
+            [float(t), 50.0 + t * 0.5],
+            [0.0, (100.0 - t) * SQRT3 / 2.0],
+            color=grid_cfg["color"],
+            linewidth=grid_cfg["linewidth"],
+            linestyle=grid_cfg["linestyle"],
+            alpha=grid_cfg["alpha"],
+            zorder=1,
+        )
+
+        # --- Dashed Grid Lines for ACD (left, shifted by -g) ---
+        # A = t% (horizontal at y = (100 - t) * sqrt(3)/2)
+        y_a = (100.0 - t) * SQRT3 / 2.0
+        half_a = (100.0 - t) * 0.5
+        ax.plot(
+            [-half_a - g, half_a - g],
+            [y_a, y_a],
+            color=grid_cfg["color"],
+            linewidth=grid_cfg["linewidth"],
+            linestyle=grid_cfg["linestyle"],
+            alpha=grid_cfg["alpha"],
+            zorder=1,
+        )
+        # D = t% (parallel to A'C')
+        ax.plot(
+            [50.0 - t - g, -t * 0.5 - g],
+            [TRIANGLE_HEIGHT, t * SQRT3 / 2.0],
+            color=grid_cfg["color"],
+            linewidth=grid_cfg["linewidth"],
+            linestyle=grid_cfg["linestyle"],
+            alpha=grid_cfg["alpha"],
+            zorder=1,
+        )
+        # C = t% (parallel to A'D)
+        ax.plot(
+            [-50.0 + t - g, t * 0.5 - g],
+            [TRIANGLE_HEIGHT, t * SQRT3 / 2.0],
+            color=grid_cfg["color"],
+            linewidth=grid_cfg["linewidth"],
+            linestyle=grid_cfg["linestyle"],
+            alpha=grid_cfg["alpha"],
+            zorder=1,
+        )
+
+    # --- Ticks & Labels ---
+    label_dist = (tick_len if show_marks else 0.0) + label_offset
+
+    def _draw_tick(
+        edge_key: str,
+        pt: tuple[float, float],
+        vec: tuple[float, float],
+        value: int | float,
+    ) -> None:
+        if show_marks and show_edge_marks.get(edge_key, False):
+            ax.plot(
+                [pt[0], pt[0] + vec[0] * tick_len],
+                [pt[1], pt[1] + vec[1] * tick_len],
+                color=tick_cfg["mark_color"],
+                linewidth=tick_cfg["mark_linewidth"],
+                zorder=3,
+            )
+        if show_edge_labels.get(edge_key, False):
+            ax.text(
+                pt[0] + vec[0] * label_dist,
+                pt[1] + vec[1] * label_dist,
+                str(value),
+                fontsize=tick_cfg["fontsize"],
+                color=tick_cfg["color"],
+                ha="center",
+                va="center",
+            )
+
+    for t in tick_steps:
+        # ABC edges
+        _draw_tick("ab", (float(t), 0.0), (-0.5, -SQRT3 / 2.0), t)
+        _draw_tick("bc", (100.0 - t * 0.5, t * SQRT3 / 2.0), (1.0, 0.0), t)
+        _draw_tick(
+            "ca",
+            ((100.0 - t) * 0.5, (100.0 - t) * SQRT3 / 2.0),
+            (-0.5, SQRT3 / 2.0),
+            t,
+        )
+
+        # ACD edges (180-degree symmetric to ABC)
+        _draw_tick("cd", (50.0 - t - g, TRIANGLE_HEIGHT), (0.5, SQRT3 / 2.0), t)
+        _draw_tick(
+            "da",
+            (-(100.0 - t) * 0.5 - g, (100.0 - t) * SQRT3 / 2.0),
+            (-1.0, 0.0),
+            t,
+        )
+        _draw_tick("ac", (t * 0.5 - g, t * SQRT3 / 2.0), (0.5, -SQRT3 / 2.0), t)
+
+    # Vertex labels: A (bottom center between A' and A), B (bottom-right),
+    # C (top center between C' and C), D (top-left)
+    label_a, label_b, label_c, label_d = vertices
+    ax.text(
+        -g * 0.5,
+        -vert_cfg.get("offset_bottom", 4.5),
+        label_a,
+        fontsize=vert_cfg["fontsize"],
+        fontweight=vert_cfg["fontweight"],
+        color=vert_cfg["color"],
+        ha="center",
+        va="top",
+    )
+    ax.text(
+        v_b[0] + vert_cfg["offset_right"],
+        v_b[1],
+        label_b,
+        fontsize=vert_cfg["fontsize"],
+        fontweight=vert_cfg["fontweight"],
+        color=vert_cfg["color"],
+        ha="left",
+        va="center",
+    )
+    ax.text(
+        50.0 - g * 0.5,
+        TRIANGLE_HEIGHT + vert_cfg["offset_top"],
+        label_c,
+        fontsize=vert_cfg["fontsize"],
+        fontweight=vert_cfg["fontweight"],
+        color=vert_cfg["color"],
+        ha="center",
+        va="bottom",
+    )
+    ax.text(
+        v_d[0] - vert_cfg["offset_left"],
+        v_d[1],
+        label_d,
+        fontsize=vert_cfg["fontsize"],
+        fontweight=vert_cfg["fontweight"],
+        color=vert_cfg["color"],
+        ha="right",
+        va="center",
+    )
+
+
+def _plot_double_series(
+    ax: Axes,
+    serieses_abc: dict[str, dict[str, list[float]]],
+    serieses_acd: dict[str, dict[str, list[float]]] | None,
+    gap_pct: float,
+    cfg: dict[str, Any],
+) -> bool:
+    """Plot series across ABC (right) and ACD (left, shifted by -gap_pct)."""
+    acd_map = serieses_acd or {}
+    ordered_names: list[str] = list(serieses_abc.keys())
+    for name in acd_map:
+        if name not in serieses_abc:
+            ordered_names.append(name)
+
+    styles = cfg["series_styles"]
+    if len(styles) < len(ordered_names):
+        raise ValueError(
+            f"Config defines only {len(styles)} series_styles, "
+            f"but {len(ordered_names)} series were provided."
+        )
+
+    g = float(gap_pct)
+    for idx, name in enumerate(ordered_names):
+        style = styles[idx]
+        labeled = False
+
+        if name in serieses_abc:
+            coords = serieses_abc[name]
+            if "X" not in coords or "Y" not in coords:
+                raise KeyError(f"Series '{name}' (ABC) must contain 'X' and 'Y' keys.")
+            xs = coords["X"]
+            ys = coords["Y"]
+            if len(xs) != len(ys):
+                raise ValueError(
+                    f"Series '{name}' (ABC) has mismatched lengths: "
+                    f"len(X)={len(xs)}, len(Y)={len(ys)}."
+                )
+            ax.plot(
+                xs,
+                ys,
+                label=name,
+                linestyle="none",
+                marker=style["marker"],
+                markersize=style["markersize"],
+                markerfacecolor=style["facecolor"],
+                markeredgecolor=style["edgecolor"],
+                markeredgewidth=style["edgewidth"],
+                alpha=style.get("alpha", 1.0),
+                zorder=5,
+            )
+            labeled = True
+
+        if name in acd_map:
+            coords = acd_map[name]
+            if "X" not in coords or "Y" not in coords:
+                raise KeyError(f"Series '{name}' (ACD) must contain 'X' and 'Y' keys.")
+            xs = [float(x) - g for x in coords["X"]]
+            ys = coords["Y"]
+            if len(xs) != len(ys):
+                raise ValueError(
+                    f"Series '{name}' (ACD) has mismatched lengths: "
+                    f"len(X)={len(xs)}, len(Y)={len(ys)}."
+                )
+            ax.plot(
+                xs,
+                ys,
+                label=None if labeled else name,
+                linestyle="none",
+                marker=style["marker"],
+                markersize=style["markersize"],
+                markerfacecolor=style["facecolor"],
+                markeredgecolor=style["edgecolor"],
+                markeredgewidth=style["edgewidth"],
+                alpha=style.get("alpha", 1.0),
+                zorder=5,
+            )
+
+    return bool(ordered_names)
+
+
+def create_double_ternary_chart(
+    serieses_abc: dict[str, dict[str, list[float]]],
+    serieses_acd: dict[str, dict[str, list[float]]] | None = None,
+    info: dict[str, str | float] | None = None,
+    *,
+    vertices: tuple[str, str, str, str] = ("A", "B", "C", "D"),
+    vertex_descriptions: dict[str, str] | tuple[str, str, str, str] | None = None,
+    gap_pct: float | None = None,
+    svg_images: list[dict[str, Any]] | None = None,
+    config_path: str | Path | None = None,
+    config: dict[str, Any] | None = None,
+) -> tuple[Figure, Axes]:
+    """Create a double ternary plot with ACD (left) and ABC (right).
+
+    Args:
+        serieses_abc: Series for the right triangle ABC where
+            A=(0, 0), B=(100, 0), C=(50, 50*sqrt(3)).
+        serieses_acd: Series for the left triangle ACD before gap shift where
+            A=(0, 0), C=(50, 50*sqrt(3)), D=(-50, 50*sqrt(3)).
+            X coordinates are automatically shifted left by gap_pct.
+        info: Dictionary for the bottom-left text box.
+        vertices: Labels for (A, B, C, D).
+        vertex_descriptions: Optional mapping or 4-tuple displayed above the legend.
+        gap_pct: Horizontal separation between AC edges in % of AB (default 5.0).
+        svg_images: Optional list of dicts forwarded to add_svg_image(ax, **item).
+        config_path: Optional path to a custom JSON config file.
+        config: Optional config dict merged on top of loaded config.json.
+
+    Returns:
+        Tuple of (Figure, Axes).
+    """
+    base_cfg = load_config(config_path)
+    merged_raw = _deep_merge(base_cfg, config) if config is not None else base_cfg
+    double_cfg = merged_raw.get("double_ternary", {})
+
+    # Overlay double_ternary section onto common sections
+    cfg = dict(merged_raw)
+    for section in ("figure", "vertices", "ticks", "info_box", "vertex_box", "legend"):
+        if isinstance(double_cfg.get(section), dict) and isinstance(
+            cfg.get(section), dict
+        ):
+            cfg[section] = _deep_merge(cfg[section], double_cfg[section])
+
+    resolved_gap = (
+        float(gap_pct)
+        if gap_pct is not None
+        else float(double_cfg.get("gap_pct", 5.0))
+    )
+
+    fig_cfg = cfg["figure"]
+    font_cfg = cfg.get("font", {})
+
+    rc_params: dict[Any, Any] = {"axes.unicode_minus": False}
+    font_family = _resolve_font_family(font_cfg.get("family"))
+    if font_family:
+        rc_params["font.family"] = font_family
+
+    with plt.rc_context(rc_params):
+        figsize = (float(fig_cfg["figsize"][0]), float(fig_cfg["figsize"][1]))
+        fig, ax = plt.subplots(
+            figsize=figsize,
+            dpi=fig_cfg["dpi"],
+            facecolor=fig_cfg["facecolor"],
+        )
+        ax.set_facecolor(fig_cfg["facecolor"])
+        ax.set_aspect("equal", adjustable="box")
+        ax.set_xlim(*fig_cfg["xlim"])
+        ax.set_ylim(*fig_cfg["ylim"])
+
+        ax.set_xticks([])
+        ax.set_yticks([])
+        border_cfg = fig_cfg["outer_border"]
+        for spine in ax.spines.values():
+            if border_cfg["enabled"]:
+                spine.set_visible(True)
+                spine.set_color(border_cfg["color"])
+                spine.set_linewidth(border_cfg["linewidth"])
+            else:
+                spine.set_visible(False)
+
+        _draw_double_triangle_base(ax, vertices, resolved_gap, cfg)
+        has_series = _plot_double_series(
+            ax, serieses_abc, serieses_acd, resolved_gap, cfg
+        )
+        _draw_info_box(ax, info, cfg)
+        vertex_text = _draw_vertex_box(ax, vertex_descriptions, vertices, cfg)
+
+        fig.tight_layout()
+
+        legend_y_override: float | None = None
+        vbox_axes = None
+        renderer = None
+        if vertex_text is not None:
+            renderer = _get_renderer(fig)
+            bbox_patch = vertex_text.get_bbox_patch()
+            if bbox_patch is not None:
+                vertex_text.update_bbox_position_size(renderer)
+                bbox_disp = bbox_patch.get_window_extent(renderer=renderer)
+            else:
+                bbox_disp = vertex_text.get_window_extent(renderer=renderer)
+            vbox_axes = ax.transAxes.inverted().transform_bbox(bbox_disp)
+            gap = cfg.get("vertex_box", {}).get("gap", 0.03)
+            legend_y_override = float(vbox_axes.y0) - gap
+
+        legend = _draw_legend(ax, has_series, cfg, y_override=legend_y_override)
+
+        if (
+            vertex_text is not None
+            and legend is not None
+            and vbox_axes is not None
+            and renderer is not None
+        ):
+            leg_disp = legend.get_window_extent(renderer=renderer)
+            leg_axes = ax.transAxes.inverted().transform_bbox(leg_disp)
+            if leg_axes.width > vbox_axes.width:
+                vertex_text.set_horizontalalignment("left")
+                vertex_text.set_x(float(leg_axes.x0))
+            else:
                 vertex_text.set_horizontalalignment("right")
                 vertex_text.set_x(float(leg_axes.x1))
 

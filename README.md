@@ -113,7 +113,7 @@ save_ternary_chart(fig, "output.png")
 `(Figure, Axes)` を作成して返します。
 
 - `serieses`: `dict[str, dict[str, list[float]]]`
-  - キーが系列名、値が `{"X": [...], "Y": [...]}`。最大 5 系列。
+  - キーが系列名、値が `{"X": [...], "Y": [...]}`。`config.json` の `series_styles` に定義した数まで対応。
 - `info`: `dict[str, str | float] | None`
   - 左上テキストボックスの内容。`"text"` のほか、任意で `"fontsize"`, `"color"`, `"fontfamily"` を指定可能。
 - `vertices`: `tuple[str, str, str]`
@@ -169,6 +169,9 @@ print(init_user_config())
 
 ## `config.json` の主な項目
 
+全キーの型・既定値・調整の目安は [CONFIG.md](CONFIG.md) を参照してください。
+また、pywin32 で Excel に貼り付ける手順は [EXCEL_PASTE.md](EXCEL_PASTE.md) を参照してください。
+
 | セクション | 主な設定項目 |
 | :--- | :--- |
 | `font` | `family`（フォント候補。未インストール名は自動除外） |
@@ -180,7 +183,8 @@ print(init_user_config())
 | `info_box` | `x`, `y`, `fontsize`, `color`, `facecolor`, `edgecolor`, `linewidth`, `pad` |
 | `vertex_box` | `x`, `y`, `fontsize`, `color`, `frameon`, `gap`（凡例との縦間隔） |
 | `legend` | `loc`, `bbox_to_anchor`, `fontsize`, `frameon`, `fancybox`, `edgecolor`, `linewidth`, `handlelength`, `handletextpad` |
-| `series_styles` | 1〜5系列目の `marker`, `markersize`, `facecolor`, `edgecolor`, `edgewidth`, `alpha` |
+| `series_styles` | 各系列の `marker`, `markersize`, `facecolor`, `edgecolor`, `edgewidth`, `alpha`（要素を増やせば系列数上限を拡張可） |
+| `double_ternary` | 2連正三角形用の `gap_pct`, `figure`, `ticks.show_edge_marks`, `ticks.show_edge_labels`, `info_box`, `vertex_box`, `legend` |
 
 ## 動作確認
 
