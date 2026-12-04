@@ -133,7 +133,7 @@ save_ternary_chart(fig, "output.png")
 右側 `ABC`（上向き正三角形）と左側 `ACD`（逆さ正三角形）を横並びにした2連正三角形の `(Figure, Axes)` を作成します。
 
 - `serieses_abc`: 右側 `ABC` 用の系列辞書。座標基準は `A=(0, 0)`, `B=(100, 0)`, `C=(50, 50*sqrt(3))`。
-- `serieses_acd`: 左側 `ACD` 用の系列辞書。座標基準は `A=(0, 0)`, `C=(50, 50*sqrt(3))`, `D=(-50, 50*sqrt(3))`（3成分 `(a, c, d)` 合計100%からは `x = 0.5*(c - d)`, `y = (c + d)*sqrt(3)/2`）。描画時に `X` 座標が自動で `-gap_pct` シフトされます。
+- `serieses_acd`: 左側 `ACD` 用の系列辞書。`ABC` と同じ標準の変換式で `(C, D, A)` の順に変換した座標（`C=(0, 0)`, `D=(100, 0)`, `A=(50, 50*sqrt(3))`、`X ∈ [0, 100]`）をそのまま渡せます。描画時に自動で180°回転＋左シフト（`X -> 50 - X - gap_pct`, `Y -> 50*sqrt(3) - Y`）されます。
   - `serieses_abc` と `serieses_acd` で同じ系列名を使うと、同一マーカーで描かれ凡例には1回だけ表示されます。
 - `info`: 左下テキストボックスの内容（`create_ternary_chart` と同じ形式）。
 - `vertices`: `(A, B, C, D)` の4頂点ラベル文字列。
@@ -146,7 +146,7 @@ from ternary_chart import create_double_ternary_chart, save_ternary_chart
 
 fig, ax = create_double_ternary_chart(
     serieses_abc={"Series 1": {"X": [40.0], "Y": [17.32]}},
-    serieses_acd={"Series 1": {"X": [-5.0], "Y": [43.30]}},
+    serieses_acd={"Series 1": {"X": [55.0], "Y": [43.30]}},
     info={"text": "Sample: Test-01", "fontsize": 10, "color": "#0F2B3C"},
     vertices=("A", "B", "C", "D"),
     vertex_descriptions={

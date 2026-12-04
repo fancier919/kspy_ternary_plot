@@ -1026,13 +1026,16 @@ def _plot_double_series(
             coords = acd_map[name]
             if "X" not in coords or "Y" not in coords:
                 raise KeyError(f"Series '{name}' (ACD) must contain 'X' and 'Y' keys.")
-            xs = [float(x) - g for x in coords["X"]]
-            ys = coords["Y"]
-            if len(xs) != len(ys):
+            raw_xs = coords["X"]
+            raw_ys = coords["Y"]
+            if len(raw_xs) != len(raw_ys):
                 raise ValueError(
                     f"Series '{name}' (ACD) has mismatched lengths: "
-                    f"len(X)={len(xs)}, len(Y)={len(ys)}."
+                    f"len(X)={len(raw_xs)}, len(Y)={len(raw_ys)}."
                 )
+            # Rotate 180 deg from standard (C=(0,0), D=(100,0), A=(50,H)) and shift
+            xs = [50.0 - float(x) - g for x in raw_xs]
+            ys = [TRIANGLE_HEIGHT - float(y) for y in raw_ys]
             ax.plot(
                 xs,
                 ys,
@@ -1067,9 +1070,10 @@ def create_double_ternary_chart(
     Args:
         serieses_abc: Series for the right triangle ABC where
             A=(0, 0), B=(100, 0), C=(50, 50*sqrt(3)).
-        serieses_acd: Series for the left triangle ACD before gap shift where
-            A=(0, 0), C=(50, 50*sqrt(3)), D=(-50, 50*sqrt(3)).
-            X coordinates are automatically shifted left by gap_pct.
+        serieses_acd: Series for the left triangle ACD using the same standard
+            ternary coordinate system with C=(0, 0), D=(100, 0), A=(50, 50*sqrt(3)).
+            Automatically rotated 180 degrees and shifted left by gap_pct:
+            X -> 50 - X - gap_pct, Y -> 50*sqrt(3) - Y.
         info: Dictionary for the bottom-left text box.
         vertices: Labels for (A, B, C, D).
         vertex_descriptions: Optional mapping or 4-tuple displayed above the legend.
