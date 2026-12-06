@@ -11,7 +11,7 @@ matplotlib.use("Agg")
 import numpy as np  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from ternary_chart.gallery import TernaryGalleryWindow  # noqa: E402
+from ternary_chart.gallery import ChartSpec, TernaryGalleryWindow  # noqa: E402
 
 SQRT3_HALF = math.sqrt(3.0) / 2.0
 
@@ -38,7 +38,7 @@ def _make_series(
     return out
 
 
-def _build_charts(*, double: bool, matrix: bool) -> dict[str, dict]:
+def _build_charts(*, double: bool, matrix: bool) -> dict[str, ChartSpec]:
     items = [
         ("A-1", "A", "1", 101),
         ("A-3", "A", "3", 103),
@@ -46,10 +46,10 @@ def _build_charts(*, double: bool, matrix: bool) -> dict[str, dict]:
         ("B-2", "B", "2", 202),
         ("C-3", "C", "3", 303),
     ]
-    charts: dict[str, dict] = {}
+    charts: dict[str, ChartSpec] = {}
     for key, row, col, seed in items:
         if double:
-            spec: dict = {
+            spec: ChartSpec = {
                 "serieses_abc": _make_series(seed),
                 "serieses_acd": _make_series(seed + 50),
                 "info": {

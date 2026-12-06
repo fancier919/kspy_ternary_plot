@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, TypedDict, cast
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QByteArray, Qt, Signal
 from PySide6.QtGui import QMouseEvent, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -70,20 +70,20 @@ def render_chart_spec_bytes(
 ) -> bytes:
     """Render a ChartSpec dict into image bytes (PNG, SVG, etc.)."""
     if _is_double_spec(spec):
-        serieses_abc = spec.get("serieses_abc")
-        if not isinstance(serieses_abc, dict):
+        serieses_abc_raw = spec.get("serieses_abc")
+        if not isinstance(serieses_abc_raw, dict):
             raise TypeError("Double chart spec requires dict 'serieses_abc'.")
+        serieses_abc = cast(dict[str, dict[str, list[float]]], serieses_abc_raw)
         vertices_raw = spec.get("vertices")
-        vertices_4: tuple[str, str, str, str] = (
-            (
+        if isinstance(vertices_raw, (list, tuple)) and len(vertices_raw) == 4:
+            vertices_4: tuple[str, str, str, str] = (
                 str(vertices_raw[0]),
                 str(vertices_raw[1]),
                 str(vertices_raw[2]),
                 str(vertices_raw[3]),
             )
-            if vertices_raw is not None
-            else ("A", "B", "C", "D")
-        )
+        else:
+            vertices_4 = ("A", "B", "C", "D")
         fig, _ax = create_double_ternary_chart(
             serieses_abc=serieses_abc,
             serieses_acd=spec.get("serieses_acd"),
@@ -96,15 +96,19 @@ def render_chart_spec_bytes(
             config=spec.get("config"),
         )
     else:
-        serieses = spec.get("serieses")
-        if not isinstance(serieses, dict):
+        serieses_raw = spec.get("serieses")
+        if not isinstance(serieses_raw, dict):
             raise TypeError("Single chart spec requires dict 'serieses'.")
+        serieses = cast(dict[str, dict[str, list[float]]], serieses_raw)
         vertices_raw = spec.get("vertices")
-        vertices_3: tuple[str, str, str] = (
-            (str(vertices_raw[0]), str(vertices_raw[1]), str(vertices_raw[2]))
-            if vertices_raw is not None
-            else ("A", "B", "C")
-        )
+        if isinstance(vertices_raw, (list, tuple)) and len(vertices_raw) == 3:
+            vertices_3: tuple[str, str, str] = (
+                str(vertices_raw[0]),
+                str(vertices_raw[1]),
+                str(vertices_raw[2]),
+            )
+        else:
+            vertices_3 = ("A", "B", "C")
         fig, _ax = create_ternary_chart(
             serieses=serieses,
             info=spec.get("info"),
@@ -168,7 +172,7 @@ class _ChartDetailDialog(QDialog):
 
         raw_png = render_chart_spec_bytes(spec, fmt="png", dpi=220)
         pixmap = QPixmap()
-        pixmap.loadFromData(raw_png)
+        pixmap.loadFromData(QByteArray(raw_png))
         self._img_label.setPixmap(pixmap)
 
     def _export(self, fmt: str, *, dpi: int) -> None:
@@ -387,7 +391,7 @@ class TernaryGalleryWindow(QMainWindow):
                 spec, fmt="png", dpi=self._preview_dpi
             )
             pm = QPixmap()
-            pm.loadFromData(png_bytes)
+            pm.loadFromData(QByteArray(png_bytes))
             self._pixmaps[key] = pm
         status_bar.showMessage(f"完了: {total} 件のグラフを表示中", 4000)
 

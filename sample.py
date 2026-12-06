@@ -16,13 +16,22 @@ serieses_acd = {
     "Series 1": {"X": [to_xy(20, 30, 50)[0]], "Y": [to_xy(20, 30, 50)[1]]},
     "Series 2": {"X": [to_xy(30, 50, 20)[0]], "Y": [to_xy(30, 50, 20)[1]]},
 }
-info = {"text": "Information\nSample: Test-01\nUnit: %", "fontsize": 10, "color": "#0F2B3C"}
+info: dict[str, str | float] = {
+    "text": "Information\nSample: Test-01\nUnit: %",
+    "fontsize": 10,
+    "color": "#0F2B3C",
+}
 
 fig, ax = create_double_ternary_chart(
     serieses_abc,
     serieses_acd,
     info,
     vertices=("A", "B", "C", "D"),
-    vertex_descriptions={"A": "Component 1", "B": "Component 2", "C": "Component 3", "D": "Component 4"},
+    vertex_descriptions={
+        "A": "Component 1",
+        "B": "Component 2",
+        "C": "Component 3",
+        "D": "Component 4",
+    },
 )
 save_ternary_chart(fig, "double_preview.png")

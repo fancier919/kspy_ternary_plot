@@ -698,8 +698,6 @@ def _embed_vector_overlays_into_svg_bytes(
 
     renderer = _get_renderer(fig)
     tight_bbox = fig.get_tightbbox(renderer)
-    if tight_bbox is None:
-        return base_svg_bytes
 
     svg_x0_in = float(tight_bbox.x0) - pad_inches
     svg_y1_in = float(tight_bbox.y1) + pad_inches
@@ -1089,7 +1087,7 @@ def _draw_double_triangle_base(
         edge_key: str,
         pt: tuple[float, float],
         vec: tuple[float, float],
-        value: int | float,
+        value: float,
     ) -> None:
         if show_marks and show_edge_marks.get(edge_key, False):
             ax.plot(
