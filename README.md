@@ -7,6 +7,7 @@
 - `ternary_plot.py`: 図の作成・SVG配置・画像保存を行う本体
 - `server.py`: 常駐型ローカル HTTP サーバー
 - `client.py`: サーバー自動起動・描画リクエスト用クライアント（`matplotlib` 非依存）
+- `gallery.py`: 複数グラフを並べて閲覧する PySide6 ギャラリーウィンドウ（行列マトリクス配置対応）
 - `config.json`: マーカー、フォント、線幅、色、余白、サーバーポートなどの設定ファイル
 - `__init__.py`: 公開関数のエクスポート（描画本体は遅延 import）
 - `pyproject.toml`: `pip install` 用のパッケージ定義
@@ -292,4 +293,33 @@ $body = @{
 Invoke-RestMethod -Uri "http://127.0.0.1:8765/render" `
     -Method Post -ContentType "application/json; charset=utf-8" -Body $body
 ```
+
+## ギャラリーウィンドウ（複数グラフの並列・マトリクス閲覧）
+
+`PySide6` 環境では、`ternary_chart.gallery.TernaryGalleryWindow` を使って複数グラフを別ウィンドウに並べて閲覧できます（`row` / `col` を指定すると欠番を空セルとして保持した行列マトリクス配置、省略すると折り返しグリッド配置になります）。
+
+```python
+from ternary_chart.gallery import TernaryGalleryWindow
+
+charts = {
+    "A-1": {"serieses": serieses_a1, "info": {"text": "A-1"}, "row": "A", "col": "1"},
+    "A-3": {"serieses": serieses_a3, "info": {"text": "A-3"}, "row": "A", "col": "3"},
+    "B-1": {"serieses": serieses_b1, "info": {"text": "B-1"}, "row": "B", "col": "1"},
+    "B-2": {"serieses": serieses_b2, "info": {"text": "B-2"}, "row": "B", "col": "2"},
+    "C-3": {"serieses": serieses_c3, "info": {"text": "C-3"}, "row": "C", "col": "3"},
+}
+
+# 既存 PySide6 アプリ内（self._gallery_windows 等に参照を保持して開く）
+win = TernaryGalleryWindow(
+    charts,
+    row_order=["A", "B", "C"],
+    col_order=["1", "2", "3"],
+    parent=self,
+)
+win.show()
+```
+
+- 各グラフの辞書には `create_ternary_chart`（`serieses`）または `create_double_ternary_chart`（`serieses_abc`, `serieses_acd`）の引数をそのまま渡せます。
+- カードをクリックすると拡大ダイアログが開き、単体で SVG / PNG（300dpi）保存ができます。
+
 
