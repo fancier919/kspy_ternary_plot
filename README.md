@@ -12,6 +12,7 @@
 - `__init__.py`: 公開関数のエクスポート（描画本体は遅延 import）
 - `pyproject.toml`: `pip install` 用のパッケージ定義
 - `sample.py`: 2連正三角形の動作確認用サンプルスクリプト
+- `sample_gallery.py`: ギャラリーウィンドウの動作確認用サンプル（単体/2連・マトリクス/グリッド対応）
 - `CONFIG.md`: `config.json` の全設定項目リファレンス
 - `EXCEL_PASTE.md`: `pywin32` で Excel に貼り付ける手順
 
@@ -309,17 +310,24 @@ charts = {
     "C-3": {"serieses": serieses_c3, "info": {"text": "C-3"}, "row": "C", "col": "3"},
 }
 
-# 既存 PySide6 アプリ内（self._gallery_windows 等に参照を保持して開く）
+# 既存 PySide6 アプリ内（GC で消えないよう参照を保持する）
 win = TernaryGalleryWindow(
     charts,
     row_order=["A", "B", "C"],
     col_order=["1", "2", "3"],
     parent=self,
 )
+self._gallery_windows.append(win)
+win.destroyed.connect(
+    lambda _=None, w=win: self._gallery_windows.remove(w)
+    if w in self._gallery_windows
+    else None
+)
 win.show()
 ```
 
 - 各グラフの辞書には `create_ternary_chart`（`serieses`）または `create_double_ternary_chart`（`serieses_abc`, `serieses_acd`）の引数をそのまま渡せます。
+- PySide6 アプリ内では起動時に `matplotlib.use("Agg")` を設定しておくと、バックエンド競合を防げます（動作例は `sample_gallery.py` を参照）。
 - カードをクリックすると拡大ダイアログが開き、単体で SVG / PNG（300dpi）保存ができます。
 
 
