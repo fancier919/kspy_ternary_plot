@@ -67,6 +67,15 @@ python -c "from ternary_chart import init_user_config; print(init_user_config())
 
 ---
 
+### `plot`（プロット点のラスタライズ制御・SVG 出力向け）
+
+| キー | 型 | 既定値 | 説明 |
+| :--- | :--- | :--- | :--- |
+| `rasterize_mode` | `str` | `"auto"` | `"auto"`（しきい値以上で点のみラスタ化）、`"always"`（常に点のみラスタ化）、`"never"`（常に全ベクター）の3択 |
+| `rasterize_threshold` | `int` | `500` | `rasterize_mode` が `"auto"` のとき、全系列の合計点数がこの値以上で点のみラスタ化する |
+
+---
+
 ### `grid`（内部グリッド線）
 
 | キー | 型 | 既定値 | 説明 |

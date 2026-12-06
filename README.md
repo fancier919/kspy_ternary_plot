@@ -10,7 +10,9 @@
 - `config.json`: マーカー、フォント、線幅、色、余白、サーバーポートなどの設定ファイル
 - `__init__.py`: 公開関数のエクスポート（描画本体は遅延 import）
 - `pyproject.toml`: `pip install` 用のパッケージ定義
-- `preview.py`: サンプルデータによる動作確認スクリプト（パッケージ配布時は不要）
+- `sample.py`: 2連正三角形の動作確認用サンプルスクリプト
+- `CONFIG.md`: `config.json` の全設定項目リファレンス
+- `EXCEL_PASTE.md`: `pywin32` で Excel に貼り付ける手順
 
 ## インストール（別環境へ持ち込む場合）
 
@@ -220,12 +222,11 @@ print(init_user_config())
 
 ## 動作確認
 
-```powershell
-conda activate kspy_chartforge
-python ternary_chart/preview.py
-```
+リポジトリ直下で以下を実行すると、サンプル画像 `double_preview.png` が生成されます。
 
-`ternary_chart/preview_output.png` が生成されます。
+```powershell
+python sample.py
+```
 
 ## サーバーモード（常駐型・自動起動対応）
 

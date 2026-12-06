@@ -4,10 +4,14 @@ import importlib
 import io
 import json
 import math
+import re
 import shutil
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
+from weakref import WeakKeyDictionary
 
 import matplotlib.image as mpimg
 import matplotlib.pyplot as plt
@@ -25,6 +29,44 @@ USER_CONFIG_PATH = Path.home() / ".plt_ternary" / "config.json"
 SQRT3 = math.sqrt(3.0)
 TRIANGLE_HEIGHT = 100.0 * SQRT3 / 2.0  # 86.60254037844386
 GENERIC_FONT_FAMILIES = {"sans-serif", "serif", "monospace", "cursive", "fantasy"}
+_SVG_NS = "http://www.w3.org/2000/svg"
+
+
+@dataclass
+class _SvgOverlay:
+    ax: Axes
+    svg_bytes: bytes
+    position: tuple[float, float]
+    width: float | None
+    height: float | None
+    coords: Literal["axes", "data"]
+    anchor: tuple[float, float]
+    alpha: float
+    zorder: float
+    render_width: int
+    materialized: bool = False
+
+
+_PENDING_SVG_OVERLAYS: WeakKeyDictionary[Figure, list[_SvgOverlay]] = (
+    WeakKeyDictionary()
+)
+
+
+def _should_rasterize_points(total_points: int, cfg: dict[str, Any]) -> bool:
+    """Decide whether plotted data points should be rasterized for SVG output."""
+    plot_cfg = cfg.get("plot", {})
+    mode = str(plot_cfg.get("rasterize_mode", "auto")).lower()
+    if mode == "always":
+        return True
+    if mode == "never":
+        return False
+    if mode == "auto":
+        threshold = int(plot_cfg.get("rasterize_threshold", 500))
+        return total_points >= threshold
+    raise ValueError(
+        f"Unsupported plot.rasterize_mode '{mode}'. "
+        "Expected 'auto', 'always', or 'never'."
+    )
 
 
 @lru_cache(maxsize=1)
@@ -308,6 +350,9 @@ def _plot_series(
             f"but {len(serieses)} series were provided."
         )
 
+    total_points = sum(len(coords.get("X", [])) for coords in serieses.values())
+    rasterized = _should_rasterize_points(total_points, cfg)
+
     for idx, (name, coords) in enumerate(serieses.items()):
         if "X" not in coords or "Y" not in coords:
             raise KeyError(
@@ -334,6 +379,7 @@ def _plot_series(
             markeredgewidth=style["edgewidth"],
             alpha=style.get("alpha", 1.0),
             zorder=5,
+            rasterized=rasterized,
         )
 
 
@@ -533,46 +579,36 @@ def _render_svg_to_rgba(
         ) from exc
 
 
-def add_svg_image(
+def _parse_svg_viewbox(svg_bytes: bytes) -> tuple[float, float, float, float]:
+    """Extract (vb_x, vb_y, vb_w, vb_h) from SVG root element."""
+    root = ET.fromstring(svg_bytes)
+    viewbox = root.attrib.get("viewBox")
+    if viewbox:
+        parts = [float(p) for p in viewbox.replace(",", " ").split()]
+        if len(parts) == 4 and parts[2] > 0 and parts[3] > 0:
+            return (parts[0], parts[1], parts[2], parts[3])
+
+    def _num(val: str | None, default: float) -> float:
+        if not val:
+            return default
+        m = re.match(r"^\s*([0-9]+(?:\.[0-9]+)?)", val)
+        return float(m.group(1)) if m else default
+
+    w = _num(root.attrib.get("width"), 100.0)
+    h = _num(root.attrib.get("height"), 100.0)
+    return (0.0, 0.0, w, h)
+
+
+def _compute_overlay_data_extent(
     ax: Axes,
-    svg: str | Path,
     position: tuple[float, float],
-    *,
-    width: float | None = None,
-    height: float | None = None,
-    coords: Literal["axes", "data"] = "axes",
-    anchor: tuple[float, float] = (0.5, 0.5),
-    alpha: float = 1.0,
-    zorder: float = 8,
-    render_width: int = 512,
-) -> AxesImage:
-    """Place an SVG image (file path or SVG string) at an arbitrary position.
-
-    Args:
-        ax: Target Matplotlib Axes.
-        svg: Path to an .svg file or raw SVG XML string.
-        position: (x, y) placement coordinate.
-            - coords="axes": normalized axes coordinates in [0.0, 1.0].
-            - coords="data": % coordinates (A=(0, 0), B=(100, 0), C=(50, 50*sqrt(3))).
-        width: Display width in the chosen coordinate system (axes fraction or % units).
-            If omitted and height is given, computed preserving SVG aspect ratio.
-            If both are omitted, defaults to 0.15 (axes) or 15.0 (data).
-        height: Display height in the chosen coordinate system.
-        coords: Coordinate system for position/width/height ("axes" or "data").
-        anchor: Anchor point inside the image in [0.0, 1.0], e.g.
-            (0.5, 0.5) center, (0.0, 0.0) bottom-left, (0.0, 1.0) top-left.
-        alpha: Opacity (0.0 to 1.0).
-        zorder: Drawing order.
-        render_width: Rasterization width in pixels for crisp rendering.
-
-    Returns:
-        The created AxesImage artist.
-    """
-    svg_bytes = _read_svg_bytes(svg)
-    rgba = _render_svg_to_rgba(svg_bytes, render_width=render_width)
-    img_h, img_w = rgba.shape[:2]
-    svg_aspect = img_h / img_w
-
+    width: float | None,
+    height: float | None,
+    coords: Literal["axes", "data"],
+    anchor: tuple[float, float],
+    svg_aspect: float,
+) -> tuple[float, float, float, float]:
+    """Compute (x0, x1, y0, y1) in Axes data coordinates."""
     xlim = ax.get_xlim()
     ylim = ax.get_ylim()
     x_span = xlim[1] - xlim[0]
@@ -616,18 +652,188 @@ def add_svg_image(
     x1 = x0 + data_w
     y0 = cy - data_h * ay_f
     y1 = y0 + data_h
+    return (x0, x1, y0, y1)
 
-    artist = ax.imshow(
+
+def _materialize_raster_overlay(overlay: _SvgOverlay) -> AxesImage:
+    """Rasterize and attach a pending SVG overlay to its Axes via imshow."""
+    rgba = _render_svg_to_rgba(overlay.svg_bytes, render_width=overlay.render_width)
+    img_h, img_w = rgba.shape[:2]
+    svg_aspect = img_h / img_w
+
+    xlim = overlay.ax.get_xlim()
+    ylim = overlay.ax.get_ylim()
+    extent = _compute_overlay_data_extent(
+        overlay.ax,
+        overlay.position,
+        overlay.width,
+        overlay.height,
+        overlay.coords,
+        overlay.anchor,
+        svg_aspect,
+    )
+    artist = overlay.ax.imshow(
         rgba,
-        extent=(x0, x1, y0, y1),
+        extent=extent,
         aspect="equal",
-        alpha=alpha,
-        zorder=zorder,
+        alpha=overlay.alpha,
+        zorder=overlay.zorder,
         interpolation="antialiased",
     )
-    ax.set_xlim(xlim)
-    ax.set_ylim(ylim)
+    overlay.ax.set_xlim(xlim)
+    overlay.ax.set_ylim(ylim)
+    overlay.materialized = True
     return artist
+
+
+def _embed_vector_overlays_into_svg_bytes(
+    base_svg_bytes: bytes,
+    fig: Figure,
+    overlays: list[_SvgOverlay],
+    pad_inches: float,
+) -> bytes:
+    """Merge pending SVG overlays as pure vector <g> elements into exported SVG."""
+    if not overlays:
+        return base_svg_bytes
+
+    renderer = _get_renderer(fig)
+    tight_bbox = fig.get_tightbbox(renderer)
+    if tight_bbox is None:
+        return base_svg_bytes
+
+    svg_x0_in = float(tight_bbox.x0) - pad_inches
+    svg_y1_in = float(tight_bbox.y1) + pad_inches
+
+    ET.register_namespace("", _SVG_NS)
+    ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
+    base_root = ET.fromstring(base_svg_bytes)
+
+    ordered = sorted(overlays, key=lambda o: o.zorder)
+    for ov in ordered:
+        if ov.materialized:
+            continue
+        vb_x, vb_y, vb_w, vb_h = _parse_svg_viewbox(ov.svg_bytes)
+        ov_aspect = vb_h / vb_w
+
+        ax = ov.ax
+        ax_bbox_in = ax.get_window_extent(renderer).transformed(
+            fig.dpi_scale_trans.inverted()
+        )
+        xlim = ax.get_xlim()
+        ylim = ax.get_ylim()
+        x_span = xlim[1] - xlim[0]
+        y_span = ylim[1] - ylim[0]
+        x0, x1, y0, y1 = _compute_overlay_data_extent(
+            ax,
+            ov.position,
+            ov.width,
+            ov.height,
+            ov.coords,
+            ov.anchor,
+            ov_aspect,
+        )
+
+        u0 = (x0 - xlim[0]) / x_span
+        u1 = (x1 - xlim[0]) / x_span
+        v0 = (y0 - ylim[0]) / y_span
+        v1 = (y1 - ylim[0]) / y_span
+
+        pt_x0 = (float(ax_bbox_in.x0) + u0 * float(ax_bbox_in.width) - svg_x0_in) * 72.0
+        pt_x1 = (float(ax_bbox_in.x0) + u1 * float(ax_bbox_in.width) - svg_x0_in) * 72.0
+        pt_y_top = (
+            svg_y1_in - (float(ax_bbox_in.y0) + v1 * float(ax_bbox_in.height))
+        ) * 72.0
+        pt_y_bot = (
+            svg_y1_in - (float(ax_bbox_in.y0) + v0 * float(ax_bbox_in.height))
+        ) * 72.0
+
+        pt_w = pt_x1 - pt_x0
+        pt_h = pt_y_bot - pt_y_top
+        sx = pt_w / vb_w
+        sy = pt_h / vb_h
+
+        transform = f"translate({pt_x0:.2f},{pt_y_top:.2f}) scale({sx:.6f},{sy:.6f})"
+        if vb_x != 0.0 or vb_y != 0.0:
+            transform += f" translate({-vb_x:.2f},{-vb_y:.2f})"
+
+        attrib: dict[str, str] = {"transform": transform}
+        if ov.alpha < 1.0:
+            attrib["opacity"] = f"{ov.alpha:.3f}"
+
+        ov_root = ET.fromstring(ov.svg_bytes)
+        group = ET.Element(f"{{{_SVG_NS}}}g", attrib)
+        for child in list(ov_root):
+            group.append(child)
+        base_root.append(group)
+
+    out_buf = io.BytesIO()
+    ET.ElementTree(base_root).write(
+        out_buf,
+        encoding="utf-8",
+        xml_declaration=True,
+    )
+    return out_buf.getvalue()
+
+
+def add_svg_image(
+    ax: Axes,
+    svg: str | Path,
+    position: tuple[float, float],
+    *,
+    width: float | None = None,
+    height: float | None = None,
+    coords: Literal["axes", "data"] = "axes",
+    anchor: tuple[float, float] = (0.5, 0.5),
+    alpha: float = 1.0,
+    zorder: float = 8,
+    render_width: int = 512,
+    mode: Literal["auto", "raster"] = "auto",
+) -> AxesImage | None:
+    """Place an SVG image (file path or SVG string) at an arbitrary position.
+
+    Args:
+        ax: Target Matplotlib Axes.
+        svg: Path to an .svg file or raw SVG XML string.
+        position: (x, y) placement coordinate.
+            - coords="axes": normalized axes coordinates in [0.0, 1.0].
+            - coords="data": % coordinates (A=(0, 0), B=(100, 0), C=(50, 50*sqrt(3))).
+        width: Display width in the chosen coordinate system (axes fraction or % units).
+            If omitted and height is given, computed preserving SVG aspect ratio.
+            If both are omitted, defaults to 0.15 (axes) or 15.0 (data).
+        height: Display height in the chosen coordinate system.
+        coords: Coordinate system for position/width/height ("axes" or "data").
+        anchor: Anchor point inside the image in [0.0, 1.0], e.g.
+            (0.5, 0.5) center, (0.0, 0.0) bottom-left, (0.0, 1.0) top-left.
+        alpha: Opacity (0.0 to 1.0).
+        zorder: Drawing order.
+        render_width: Rasterization width in pixels (used for PNG/raster export).
+        mode: "auto" (default) merges pure vector <g> when saving as .svg and
+            rasterizes when saving as .png; "raster" rasterizes immediately.
+
+    Returns:
+        AxesImage when mode="raster", otherwise None (deferred until save).
+    """
+    svg_bytes = _read_svg_bytes(svg)
+    overlay = _SvgOverlay(
+        ax=ax,
+        svg_bytes=svg_bytes,
+        position=position,
+        width=width,
+        height=height,
+        coords=coords,
+        anchor=anchor,
+        alpha=alpha,
+        zorder=zorder,
+        render_width=render_width,
+    )
+    if mode == "raster":
+        return _materialize_raster_overlay(overlay)
+
+    fig = ax.get_figure()
+    if not isinstance(fig, Figure):
+        return _materialize_raster_overlay(overlay)
+    _PENDING_SVG_OVERLAYS.setdefault(fig, []).append(overlay)
+    return None
 
 
 def create_ternary_chart(
@@ -991,6 +1197,11 @@ def _plot_double_series(
             f"but {len(ordered_names)} series were provided."
         )
 
+    total_points = sum(len(c.get("X", [])) for c in serieses_abc.values()) + sum(
+        len(c.get("X", [])) for c in acd_map.values()
+    )
+    rasterized = _should_rasterize_points(total_points, cfg)
+
     g = float(gap_pct)
     for idx, name in enumerate(ordered_names):
         style = styles[idx]
@@ -1019,6 +1230,7 @@ def _plot_double_series(
                 markeredgewidth=style["edgewidth"],
                 alpha=style.get("alpha", 1.0),
                 zorder=5,
+                rasterized=rasterized,
             )
             labeled = True
 
@@ -1048,6 +1260,7 @@ def _plot_double_series(
                 markeredgewidth=style["edgewidth"],
                 alpha=style.get("alpha", 1.0),
                 zorder=5,
+                rasterized=rasterized,
             )
 
     return bool(ordered_names)
@@ -1182,6 +1395,56 @@ def create_double_ternary_chart(
     return fig, ax
 
 
+def save_ternary_chart_bytes(
+    fig: Figure,
+    fmt: str = "png",
+    *,
+    dpi: int | None = None,
+    pad_inches: float | None = None,
+    transparent: bool = False,
+    close: bool = True,
+) -> bytes:
+    """Export a created ternary chart Figure to image bytes (PNG, SVG, etc.).
+
+    Pending SVG overlays added via add_svg_image(..., mode="auto") are merged
+    as pure vector <g> elements when fmt="svg", and rasterized otherwise.
+    """
+    resolved_fmt = fmt.lstrip(".").lower()
+    resolved_pad = (
+        float(pad_inches)
+        if pad_inches is not None
+        else float(load_config().get("figure", {}).get("pad_inches", 0.02))
+    )
+    overlays = _PENDING_SVG_OVERLAYS.get(fig, [])
+
+    if resolved_fmt != "svg":
+        for ov in overlays:
+            if not ov.materialized:
+                _materialize_raster_overlay(ov)
+
+    buf = io.BytesIO()
+    try:
+        fig.savefig(
+            buf,
+            format=resolved_fmt,
+            dpi=dpi if dpi is not None else fig.dpi,
+            bbox_inches="tight",
+            pad_inches=resolved_pad,
+            transparent=transparent,
+        )
+        raw_bytes = buf.getvalue()
+        if resolved_fmt == "svg" and overlays:
+            raw_bytes = _embed_vector_overlays_into_svg_bytes(
+                raw_bytes, fig, overlays, resolved_pad
+            )
+    finally:
+        if close:
+            _PENDING_SVG_OVERLAYS.pop(fig, None)
+            plt.close(fig)
+
+    return raw_bytes
+
+
 def save_ternary_chart(
     fig: Figure,
     output_path: str | Path,
@@ -1207,18 +1470,14 @@ def save_ternary_chart(
     """
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    resolved_pad = (
-        float(pad_inches)
-        if pad_inches is not None
-        else float(load_config().get("figure", {}).get("pad_inches", 0.02))
-    )
-    fig.savefig(
-        out,
-        dpi=dpi if dpi is not None else fig.dpi,
-        bbox_inches="tight",
-        pad_inches=resolved_pad,
+    fmt = out.suffix.lstrip(".").lower() or "png"
+    data = save_ternary_chart_bytes(
+        fig,
+        fmt=fmt,
+        dpi=dpi,
+        pad_inches=pad_inches,
         transparent=transparent,
+        close=close,
     )
-    if close:
-        plt.close(fig)
+    out.write_bytes(data)
     return out.resolve()

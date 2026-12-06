@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import io
 import json
 import threading
 from http import HTTPStatus
@@ -20,6 +19,7 @@ from .ternary_plot import (  # noqa: E402
     create_ternary_chart,
     load_config,
     save_ternary_chart,
+    save_ternary_chart_bytes,
 )
 
 
@@ -153,19 +153,15 @@ def _render_from_payload(payload: dict[str, Any]) -> tuple[bytes, str]:
         plt.close(fig)
         raise ValueError("'format' must be 'png' or 'svg'.")
 
-    buf = io.BytesIO()
-    try:
-        fig.savefig(
-            buf,
-            format=fmt,
-            dpi=dpi if dpi is not None else fig.dpi,
-            bbox_inches="tight",
-            pad_inches=pad_inches,
-            transparent=transparent,
-        )
-    finally:
-        plt.close(fig)
-    return buf.getvalue(), content_type
+    raw_bytes = save_ternary_chart_bytes(
+        fig,
+        fmt=fmt,
+        dpi=dpi,
+        pad_inches=pad_inches,
+        transparent=transparent,
+        close=True,
+    )
+    return raw_bytes, content_type
 
 
 class TernaryRequestHandler(BaseHTTPRequestHandler):

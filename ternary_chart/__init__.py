@@ -20,6 +20,7 @@ if TYPE_CHECKING:
         init_user_config,
         load_config,
         save_ternary_chart,
+        save_ternary_chart_bytes,
     )
 
 _LAZY_PLOT_EXPORTS = {
@@ -32,6 +33,7 @@ _LAZY_PLOT_EXPORTS = {
     "init_user_config",
     "load_config",
     "save_ternary_chart",
+    "save_ternary_chart_bytes",
 }
 
 __all__ = [
@@ -47,6 +49,7 @@ __all__ = [
     "load_config",
     "render_via_server",
     "save_ternary_chart",
+    "save_ternary_chart_bytes",
     "stop_server",
 ]
 
