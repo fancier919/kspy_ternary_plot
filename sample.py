@@ -11,8 +11,8 @@ serieses_abc = {
     "Series 1": {"X": [to_xy(50, 30, 20)[0]], "Y": [to_xy(50, 30, 20)[1]]},
     "Series 2": {"X": [to_xy(20, 50, 30)[0]], "Y": [to_xy(20, 50, 30)[1]]},
 }
-# ACD uses the same to_xy(C, D, A) conversion; rotated & shifted inside the function
-serieses_acd = {
+# CDA uses the same to_xy(C, D, A) conversion; rotated & shifted inside the function
+serieses_cda = {
     "Series 1": {"X": [to_xy(20, 30, 50)[0]], "Y": [to_xy(20, 30, 50)[1]]},
     "Series 2": {"X": [to_xy(30, 50, 20)[0]], "Y": [to_xy(30, 50, 20)[1]]},
 }
@@ -24,7 +24,7 @@ info: dict[str, str | float] = {
 
 fig, ax = create_double_ternary_chart(
     serieses_abc,
-    serieses_acd,
+    serieses_cda,
     info,
     vertices=("A", "B", "C", "D"),
     vertex_descriptions={

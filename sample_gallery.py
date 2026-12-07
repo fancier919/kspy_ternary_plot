@@ -51,7 +51,7 @@ def _build_charts(*, double: bool, matrix: bool) -> dict[str, ChartSpec]:
         if double:
             spec: ChartSpec = {
                 "serieses_abc": _make_series(seed),
-                "serieses_acd": _make_series(seed + 50),
+                "serieses_cda": _make_series(seed + 50),
                 "info": {
                     "text": f"Condition: {key}\nMode: Double",
                     "fontsize": 10,

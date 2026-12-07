@@ -169,33 +169,34 @@ def stop_server(
         return False
 
 
-def render_via_server(
-    serieses: dict[str, dict[str, list[float]]],
-    info: dict[str, str | float] | None = None,
+def _serialize_svg_images(
+    svg_images: list[dict[str, Any]] | None,
+) -> list[dict[str, Any]] | None:
+    if svg_images is None:
+        return None
+    serialized: list[dict[str, Any]] = []
+    for item in svg_images:
+        entry = dict(item)
+        if isinstance(entry.get("svg"), Path):
+            entry["svg"] = str(entry["svg"].resolve())
+        if isinstance(entry.get("position"), tuple):
+            entry["position"] = list(entry["position"])
+        if isinstance(entry.get("anchor"), tuple):
+            entry["anchor"] = list(entry["anchor"])
+        serialized.append(entry)
+    return serialized
+
+
+def _post_render_payload(
+    payload: dict[str, Any],
     *,
-    output_path: str | Path | None = None,
-    fmt: Literal["png", "svg"] = "png",
-    vertices: tuple[str, str, str] = ("A", "B", "C"),
-    vertex_descriptions: dict[str, str] | tuple[str, str, str] | None = None,
-    svg_images: list[dict[str, Any]] | None = None,
-    dpi: int | None = None,
-    pad_inches: float | None = None,
-    transparent: bool = False,
-    config_path: str | Path | None = None,
-    config: dict[str, Any] | None = None,
-    host: str | None = None,
-    port: int | None = None,
-    auto_start: bool = True,
-    timeout: float | None = None,
+    output_path: str | Path | None,
+    config_path: str | Path | None,
+    host: str | None,
+    port: int | None,
+    auto_start: bool,
+    timeout: float | None,
 ) -> Path | bytes:
-    """Render a ternary chart through the resident server.
-
-    When auto_start=True (default), starts the server in background and waits
-    until it is ready if it is not already running.
-
-    Returns:
-        Resolved Path when output_path is given, otherwise raw image bytes.
-    """
     resolved_host, resolved_port, srv = _resolve_endpoint(host, port, config_path)
     if auto_start:
         ensure_server_running(
@@ -204,38 +205,6 @@ def render_via_server(
             config_path=config_path,
         )
 
-    serialized_svgs: list[dict[str, Any]] | None = None
-    if svg_images is not None:
-        serialized_svgs = []
-        for item in svg_images:
-            entry = dict(item)
-            if isinstance(entry.get("svg"), Path):
-                entry["svg"] = str(entry["svg"].resolve())
-            if isinstance(entry.get("position"), tuple):
-                entry["position"] = list(entry["position"])
-            if isinstance(entry.get("anchor"), tuple):
-                entry["anchor"] = list(entry["anchor"])
-            serialized_svgs.append(entry)
-
-    payload: dict[str, Any] = {
-        "serieses": serieses,
-        "info": info,
-        "vertices": list(vertices),
-        "vertex_descriptions": (
-            list(vertex_descriptions)
-            if isinstance(vertex_descriptions, tuple)
-            else vertex_descriptions
-        ),
-        "svg_images": serialized_svgs,
-        "dpi": dpi,
-        "pad_inches": pad_inches,
-        "transparent": transparent,
-        "format": fmt,
-        "config_path": (
-            str(Path(config_path).resolve()) if config_path is not None else None
-        ),
-        "config": config,
-    }
     if output_path is not None:
         payload["output_path"] = str(Path(output_path).resolve())
 
@@ -261,3 +230,80 @@ def render_via_server(
         result = json.loads(resp_bytes.decode("utf-8"))
         return Path(result["output_path"])
     return resp_bytes
+
+
+def render_via_server(
+    serieses: dict[str, dict[str, list[float]]],
+    info: dict[str, str | float] | None = None,
+    *,
+    serieses_cda: dict[str, dict[str, list[float]]] | None = None,
+    chart_type: Literal["auto", "single", "double"] = "auto",
+    output_path: str | Path | None = None,
+    fmt: Literal["png", "svg"] = "png",
+    vertices: tuple[str, str, str] | tuple[str, str, str, str] | None = None,
+    vertex_descriptions: dict[str, str] | tuple[str, ...] | None = None,
+    gap_pct: float | None = None,
+    svg_images: list[dict[str, Any]] | None = None,
+    dpi: int | None = None,
+    pad_inches: float | None = None,
+    transparent: bool = False,
+    config_path: str | Path | None = None,
+    config: dict[str, Any] | None = None,
+    host: str | None = None,
+    port: int | None = None,
+    auto_start: bool = True,
+    timeout: float | None = None,
+) -> Path | bytes:
+    """Render a single or double ternary chart through the resident server.
+
+    Pass serieses_cda (or chart_type="double") to render a double ternary chart
+    (CDA on the left, ABC on the right). When auto_start=True (default), starts
+    the server in background and waits until it is ready if not running.
+
+    Returns:
+        Resolved Path when output_path is given, otherwise raw image bytes.
+    """
+    is_double = chart_type == "double" or (
+        chart_type == "auto" and serieses_cda is not None
+    )
+    resolved_vertices = (
+        list(vertices)
+        if vertices is not None
+        else (["A", "B", "C", "D"] if is_double else ["A", "B", "C"])
+    )
+
+    payload: dict[str, Any] = {
+        "chart_type": "double" if is_double else "single",
+        "info": info,
+        "vertices": resolved_vertices,
+        "vertex_descriptions": (
+            list(vertex_descriptions)
+            if isinstance(vertex_descriptions, tuple)
+            else vertex_descriptions
+        ),
+        "svg_images": _serialize_svg_images(svg_images),
+        "dpi": dpi,
+        "pad_inches": pad_inches,
+        "transparent": transparent,
+        "format": fmt,
+        "config_path": (
+            str(Path(config_path).resolve()) if config_path is not None else None
+        ),
+        "config": config,
+    }
+    if is_double:
+        payload["serieses_abc"] = serieses
+        payload["serieses_cda"] = serieses_cda
+        payload["gap_pct"] = gap_pct
+    else:
+        payload["serieses"] = serieses
+
+    return _post_render_payload(
+        payload,
+        output_path=output_path,
+        config_path=config_path,
+        host=host,
+        port=port,
+        auto_start=auto_start,
+        timeout=timeout,
+    )

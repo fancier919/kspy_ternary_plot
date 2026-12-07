@@ -1177,14 +1177,14 @@ def _draw_double_triangle_base(
 def _plot_double_series(
     ax: Axes,
     serieses_abc: dict[str, dict[str, list[float]]],
-    serieses_acd: dict[str, dict[str, list[float]]] | None,
+    serieses_cda: dict[str, dict[str, list[float]]] | None,
     gap_pct: float,
     cfg: dict[str, Any],
 ) -> bool:
-    """Plot series across ABC (right) and ACD (left, shifted by -gap_pct)."""
-    acd_map = serieses_acd or {}
+    """Plot series across ABC (right) and CDA (left, rotated & shifted)."""
+    cda_map = serieses_cda or {}
     ordered_names: list[str] = list(serieses_abc.keys())
-    for name in acd_map:
+    for name in cda_map:
         if name not in serieses_abc:
             ordered_names.append(name)
 
@@ -1196,7 +1196,7 @@ def _plot_double_series(
         )
 
     total_points = sum(len(c.get("X", [])) for c in serieses_abc.values()) + sum(
-        len(c.get("X", [])) for c in acd_map.values()
+        len(c.get("X", [])) for c in cda_map.values()
     )
     rasterized = _should_rasterize_points(total_points, cfg)
 
@@ -1232,15 +1232,15 @@ def _plot_double_series(
             )
             labeled = True
 
-        if name in acd_map:
-            coords = acd_map[name]
+        if name in cda_map:
+            coords = cda_map[name]
             if "X" not in coords or "Y" not in coords:
-                raise KeyError(f"Series '{name}' (ACD) must contain 'X' and 'Y' keys.")
+                raise KeyError(f"Series '{name}' (CDA) must contain 'X' and 'Y' keys.")
             raw_xs = coords["X"]
             raw_ys = coords["Y"]
             if len(raw_xs) != len(raw_ys):
                 raise ValueError(
-                    f"Series '{name}' (ACD) has mismatched lengths: "
+                    f"Series '{name}' (CDA) has mismatched lengths: "
                     f"len(X)={len(raw_xs)}, len(Y)={len(raw_ys)}."
                 )
             # Rotate 180 deg from standard (C=(0,0), D=(100,0), A=(50,H)) and shift
@@ -1266,7 +1266,7 @@ def _plot_double_series(
 
 def create_double_ternary_chart(
     serieses_abc: dict[str, dict[str, list[float]]],
-    serieses_acd: dict[str, dict[str, list[float]]] | None = None,
+    serieses_cda: dict[str, dict[str, list[float]]] | None = None,
     info: dict[str, str | float] | None = None,
     *,
     vertices: tuple[str, str, str, str] = ("A", "B", "C", "D"),
@@ -1276,12 +1276,12 @@ def create_double_ternary_chart(
     config_path: str | Path | None = None,
     config: dict[str, Any] | None = None,
 ) -> tuple[Figure, Axes]:
-    """Create a double ternary plot with ACD (left) and ABC (right).
+    """Create a double ternary plot with CDA (left) and ABC (right).
 
     Args:
         serieses_abc: Series for the right triangle ABC where
             A=(0, 0), B=(100, 0), C=(50, 50*sqrt(3)).
-        serieses_acd: Series for the left triangle ACD using the same standard
+        serieses_cda: Series for the left triangle CDA using the same standard
             ternary coordinate system with C=(0, 0), D=(100, 0), A=(50, 50*sqrt(3)).
             Automatically rotated 180 degrees and shifted left by gap_pct:
             X -> 50 - X - gap_pct, Y -> 50*sqrt(3) - Y.
@@ -1347,7 +1347,7 @@ def create_double_ternary_chart(
 
         _draw_double_triangle_base(ax, vertices, resolved_gap, cfg)
         has_series = _plot_double_series(
-            ax, serieses_abc, serieses_acd, resolved_gap, cfg
+            ax, serieses_abc, serieses_cda, resolved_gap, cfg
         )
         _draw_info_box(ax, info, cfg)
         vertex_text = _draw_vertex_box(ax, vertex_descriptions, vertices, cfg)

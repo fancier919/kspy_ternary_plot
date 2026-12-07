@@ -16,6 +16,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 from .ternary_plot import (  # noqa: E402
     _deep_merge,
     _get_installed_fonts,
+    create_double_ternary_chart,
     create_ternary_chart,
     load_config,
     save_ternary_chart,
@@ -44,6 +45,14 @@ def _parse_vertices(raw: Any) -> tuple[str, str, str]:
     raise ValueError("'vertices' must be a list of 3 strings.")
 
 
+def _parse_double_vertices(raw: Any) -> tuple[str, str, str, str]:
+    if raw is None:
+        return ("A", "B", "C", "D")
+    if isinstance(raw, list) and len(raw) == 4:
+        return (str(raw[0]), str(raw[1]), str(raw[2]), str(raw[3]))
+    raise ValueError("'vertices' must be a list of 4 strings.")
+
+
 def _parse_vertex_descriptions(
     raw: Any,
 ) -> dict[str, str] | tuple[str, str, str] | None:
@@ -54,6 +63,18 @@ def _parse_vertex_descriptions(
     if isinstance(raw, list) and len(raw) == 3:
         return (str(raw[0]), str(raw[1]), str(raw[2]))
     raise ValueError("'vertex_descriptions' must be a dict or a list of 3 strings.")
+
+
+def _parse_double_vertex_descriptions(
+    raw: Any,
+) -> dict[str, str] | tuple[str, str, str, str] | None:
+    if raw is None:
+        return None
+    if isinstance(raw, dict):
+        return {str(k): str(v) for k, v in raw.items()}
+    if isinstance(raw, list) and len(raw) == 4:
+        return (str(raw[0]), str(raw[1]), str(raw[2]), str(raw[3]))
+    raise ValueError("'vertex_descriptions' must be a dict or a list of 4 strings.")
 
 
 def _parse_svg_images(raw: Any) -> list[dict[str, Any]] | None:
@@ -81,36 +102,63 @@ def _parse_svg_images(raw: Any) -> list[dict[str, Any]] | None:
 
 
 def _render_from_payload(payload: dict[str, Any]) -> tuple[bytes, str]:
-    """Render chart from JSON payload.
+    """Render single or double ternary chart from JSON payload.
 
     Returns:
         Tuple of (response_body_bytes, content_type).
     """
-    serieses = payload.get("serieses")
-    if not isinstance(serieses, dict):
-        raise TypeError("'serieses' is required and must be an object.")
-
     info = payload.get("info")
     if info is not None and not isinstance(info, dict):
         raise TypeError("'info' must be an object or null.")
 
-    vertices = _parse_vertices(payload.get("vertices"))
-    vertex_descriptions = _parse_vertex_descriptions(
-        payload.get("vertex_descriptions")
-    )
     svg_images = _parse_svg_images(payload.get("svg_images"))
     config_path = payload.get("config_path")
     config = payload.get("config")
 
-    fig, _ax = create_ternary_chart(
-        serieses=serieses,
-        info=info,
-        vertices=vertices,
-        vertex_descriptions=vertex_descriptions,
-        svg_images=svg_images,
-        config_path=config_path,
-        config=config,
+    is_double = (
+        payload.get("chart_type") == "double"
+        or "serieses_abc" in payload
+        or payload.get("serieses_cda") is not None
     )
+    if is_double:
+        serieses_abc = payload.get("serieses_abc", payload.get("serieses"))
+        if not isinstance(serieses_abc, dict):
+            raise TypeError("'serieses' / 'serieses_abc' must be an object.")
+        serieses_cda = payload.get("serieses_cda")
+        if serieses_cda is not None and not isinstance(serieses_cda, dict):
+            raise TypeError("'serieses_cda' must be an object or null.")
+        vertices_4 = _parse_double_vertices(payload.get("vertices"))
+        vdesc_4 = _parse_double_vertex_descriptions(
+            payload.get("vertex_descriptions")
+        )
+        gap_raw = payload.get("gap_pct")
+        gap_pct = float(gap_raw) if gap_raw is not None else None
+        fig, _ax = create_double_ternary_chart(
+            serieses_abc=serieses_abc,
+            serieses_cda=serieses_cda,
+            info=info,
+            vertices=vertices_4,
+            vertex_descriptions=vdesc_4,
+            gap_pct=gap_pct,
+            svg_images=svg_images,
+            config_path=config_path,
+            config=config,
+        )
+    else:
+        serieses = payload.get("serieses")
+        if not isinstance(serieses, dict):
+            raise TypeError("'serieses' is required and must be an object.")
+        vertices_3 = _parse_vertices(payload.get("vertices"))
+        vdesc_3 = _parse_vertex_descriptions(payload.get("vertex_descriptions"))
+        fig, _ax = create_ternary_chart(
+            serieses=serieses,
+            info=info,
+            vertices=vertices_3,
+            vertex_descriptions=vdesc_3,
+            svg_images=svg_images,
+            config_path=config_path,
+            config=config,
+        )
 
     dpi_raw = payload.get("dpi")
     dpi = int(dpi_raw) if dpi_raw is not None else None

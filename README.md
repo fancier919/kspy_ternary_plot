@@ -132,13 +132,13 @@ save_ternary_chart(fig, "output.png")
 - `config`: `dict | None`
   - 読み込んだ `config.json`（ユーザー設定含む）をベースに、指定した要素だけ上書きする辞書。
 
-### `create_double_ternary_chart(serieses_abc, serieses_acd=None, info=None, *, vertices=("A", "B", "C", "D"), vertex_descriptions=None, gap_pct=None, svg_images=None, config_path=None, config=None)`
+### `create_double_ternary_chart(serieses_abc, serieses_cda=None, info=None, *, vertices=("A", "B", "C", "D"), vertex_descriptions=None, gap_pct=None, svg_images=None, config_path=None, config=None)`
 
-右側 `ABC`（上向き正三角形）と左側 `ACD`（逆さ正三角形）を横並びにした2連正三角形の `(Figure, Axes)` を作成します。
+右側 `ABC`（上向き正三角形）と左側 `CDA`（逆さ正三角形）を横並びにした2連正三角形の `(Figure, Axes)` を作成します。
 
-- `serieses_abc`: 右側 `ABC` 用の系列辞書。座標基準は `A=(0, 0)`, `B=(100, 0)`, `C=(50, 50*sqrt(3))`。
-- `serieses_acd`: 左側 `ACD` 用の系列辞書。`ABC` と同じ標準の変換式で `(C, D, A)` の順に変換した座標（`C=(0, 0)`, `D=(100, 0)`, `A=(50, 50*sqrt(3))`、`X ∈ [0, 100]`）をそのまま渡せます。描画時に自動で180°回転＋左シフト（`X -> 50 - X - gap_pct`, `Y -> 50*sqrt(3) - Y`）されます。
-  - `serieses_abc` と `serieses_acd` で同じ系列名を使うと、同一マーカーで描かれ凡例には1回だけ表示されます。
+- `serieses_abc`: 右側 `ABC` 用の系列辞書。`AB` 方向が `X`、`AB` から `C` への距離が `Y`（`A=(0, 0)`, `B=(100, 0)`, `C=(50, 50*sqrt(3))`）。
+- `serieses_cda`: 左側 `CDA` 用の系列辞書。`ABC` と同じ標準の変換式で `(C, D, A)` の順に変換した座標（`CD` 方向が `X`、`CD` から `A` への距離が `Y`、`X ∈ [0, 100]`）をそのまま渡せます。描画時に自動で180°回転＋左シフト（`X -> 50 - X - gap_pct`, `Y -> 50*sqrt(3) - Y`）されます。
+  - `serieses_abc` と `serieses_cda` で同じ系列名を使うと、同一マーカーで描かれ凡例には1回だけ表示されます。
 - `info`: 左下テキストボックスの内容（`create_ternary_chart` と同じ形式）。
 - `vertices`: `(A, B, C, D)` の4頂点ラベル文字列。
 - `vertex_descriptions`: 凡例の上に表示する4頂点の説明（辞書または4要素タプル）。
@@ -150,7 +150,7 @@ from ternary_chart import create_double_ternary_chart, save_ternary_chart
 
 fig, ax = create_double_ternary_chart(
     serieses_abc={"Series 1": {"X": [40.0], "Y": [17.32]}},
-    serieses_acd={"Series 1": {"X": [55.0], "Y": [43.30]}},
+    serieses_cda={"Series 1": {"X": [55.0], "Y": [43.30]}},
     info={"text": "Sample: Test-01", "fontsize": 10, "color": "#0F2B3C"},
     vertices=("A", "B", "C", "D"),
     vertex_descriptions={
@@ -241,6 +241,7 @@ python sample.py
 ```python
 from ternary_chart import render_via_server, stop_server
 
+# 単体図
 saved_path = render_via_server(
     serieses,
     info,
@@ -252,6 +253,22 @@ saved_path = render_via_server(
         "C": "Component 3",
     },
     # port は省略時 config.json の server.port (既定 8765) を使用
+)
+
+# 2連図（serieses_cda を渡すだけで自動切替）
+saved_double = render_via_server(
+    serieses_abc,
+    info,
+    serieses_cda=serieses_cda,
+    output_path="double_output.svg",
+    vertices=("A", "B", "C", "D"),
+    vertex_descriptions={
+        "A": "Component 1",
+        "B": "Component 2",
+        "C": "Component 3",
+        "D": "Component 4",
+    },
+    gap_pct=5.0,
 )
 
 # サーバーを終了したい場合
@@ -326,7 +343,7 @@ win.destroyed.connect(
 win.show()
 ```
 
-- 各グラフの辞書には `create_ternary_chart`（`serieses`）または `create_double_ternary_chart`（`serieses_abc`, `serieses_acd`）の引数をそのまま渡せます。
+- 各グラフの辞書には `create_ternary_chart`（`serieses`）または `create_double_ternary_chart`（`serieses_abc`, `serieses_cda`）の引数をそのまま渡せます。
 - PySide6 アプリ内では起動時に `matplotlib.use("Agg")` を設定しておくと、バックエンド競合を防げます（動作例は `sample_gallery.py` を参照）。
 - カードをクリックすると拡大ダイアログが開き、単体で SVG / PNG（300dpi）保存ができます。
 

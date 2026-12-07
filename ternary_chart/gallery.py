@@ -38,7 +38,7 @@ class ChartSpec(TypedDict, total=False):
     chart_type: Literal["single", "double"]
     serieses: dict[str, dict[str, list[float]]]
     serieses_abc: dict[str, dict[str, list[float]]]
-    serieses_acd: dict[str, dict[str, list[float]]] | None
+    serieses_cda: dict[str, dict[str, list[float]]] | None
     info: dict[str, str | float] | None
     vertices: tuple[str, str, str] | tuple[str, str, str, str]
     vertex_descriptions: dict[str, str] | tuple[str, ...] | None
@@ -57,7 +57,7 @@ def _is_double_spec(spec: Mapping[str, Any]) -> bool:
         return True
     if chart_type == "single":
         return False
-    return "serieses_abc" in spec
+    return "serieses_abc" in spec or spec.get("serieses_cda") is not None
 
 
 def render_chart_spec_bytes(
@@ -70,9 +70,11 @@ def render_chart_spec_bytes(
 ) -> bytes:
     """Render a ChartSpec dict into image bytes (PNG, SVG, etc.)."""
     if _is_double_spec(spec):
-        serieses_abc_raw = spec.get("serieses_abc")
+        serieses_abc_raw = spec.get("serieses_abc", spec.get("serieses"))
         if not isinstance(serieses_abc_raw, dict):
-            raise TypeError("Double chart spec requires dict 'serieses_abc'.")
+            raise TypeError(
+                "Double chart spec requires dict 'serieses_abc' or 'serieses'."
+            )
         serieses_abc = cast(dict[str, dict[str, list[float]]], serieses_abc_raw)
         vertices_raw = spec.get("vertices")
         if isinstance(vertices_raw, (list, tuple)) and len(vertices_raw) == 4:
@@ -86,7 +88,7 @@ def render_chart_spec_bytes(
             vertices_4 = ("A", "B", "C", "D")
         fig, _ax = create_double_ternary_chart(
             serieses_abc=serieses_abc,
-            serieses_acd=spec.get("serieses_acd"),
+            serieses_cda=spec.get("serieses_cda"),
             info=spec.get("info"),
             vertices=vertices_4,
             vertex_descriptions=spec.get("vertex_descriptions"),
