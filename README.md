@@ -113,7 +113,7 @@ save_ternary_chart(fig, "output.png")
 
 ## 公開関数
 
-### `create_ternary_chart(serieses, info=None, *, vertices=("A", "B", "C"), vertex_descriptions=None, svg_images=None, config_path=None, config=None)`
+### `create_ternary_chart(serieses, info=None, *, vertices=("A", "B", "C"), vertex_descriptions=None, legend_groups=None, svg_images=None, config_path=None, config=None)`
 
 `(Figure, Axes)` を作成して返します。
 
@@ -135,7 +135,7 @@ save_ternary_chart(fig, "output.png")
 - `config`: `dict | None`
   - 読み込んだ `config.json`（ユーザー設定含む）をベースに、指定した要素だけ上書きする辞書。
 
-### `create_double_ternary_chart(serieses_abc, serieses_cda=None, info=None, *, vertices=("A", "B", "C", "D"), vertex_descriptions=None, gap_pct=None, svg_images=None, config_path=None, config=None)`
+### `create_double_ternary_chart(serieses_abc, serieses_cda=None, info=None, *, vertices=("A", "B", "C", "D"), vertex_descriptions=None, legend_groups=None, gap_pct=None, svg_images=None, config_path=None, config=None)`
 
 右側 `ABC`（上向き正三角形）と左側 `CDA`（逆さ正三角形）を横並びにした2連正三角形の `(Figure, Axes)` を作成します。
 
@@ -145,6 +145,7 @@ save_ternary_chart(fig, "output.png")
 - `info`: 左下テキストボックスの内容（`create_ternary_chart` と同じ形式）。
 - `vertices`: `(A, B, C, D)` の4頂点ラベル文字列。
 - `vertex_descriptions`: 凡例の上に表示する4頂点の説明（辞書または4要素タプル）。
+- `legend_groups`: 凡例を独立した複数ボックスに分ける指定（リスト形式またはタイトル付き辞書形式。`create_ternary_chart` と同じ）。
 - `gap_pct`: 両三角形の AC 辺の水平間隔（AB=100 に対する %）。省略時は `config.json` の `double_ternary.gap_pct`（既定 `5.0`）。
 - 6辺それぞれの目盛線・ラベルの表示切替は `config.json` の `double_ternary.ticks.show_edge_marks` / `show_edge_labels` で設定できます（詳細は [CONFIG.md](CONFIG.md)）。
 
