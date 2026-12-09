@@ -18,6 +18,7 @@ excel = ["pywin32"]
 
 [project.scripts]
 ternary-chart-server = "ternary_chart.server:main"
+ternary-chart-config = "ternary_chart.config_editor:main"
 
 [tool.setuptools]
 packages = ["ternary_chart"]

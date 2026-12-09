@@ -8,6 +8,7 @@
 - `server.py`: 常駐型ローカル HTTP サーバー
 - `client.py`: サーバー自動起動・描画リクエスト用クライアント（`matplotlib` 非依存）
 - `gallery.py`: 複数グラフを並べて閲覧する PySide6 ギャラリーウィンドウ（行列マトリクス配置対応）
+- `config_editor.py`: ライブプレビュー付きの `config.json` 設定編集 GUI アプリ
 - `config.json`: マーカー、フォント、線幅、色、余白、サーバーポートなどの設定ファイル
 - `__init__.py`: 公開関数のエクスポート（描画本体は遅延 import）
 - `pyproject.toml`: `pip install` 用のパッケージ定義
@@ -351,5 +352,15 @@ win.show()
 - ツールバーの「全体を保存 / 全体をコピー」で、ギャラリーの見た目そのままを1枚の PNG 画像として出力・コピーできます。
 - カードをクリックするとズーム・パン対応の詳細ウィンドウ（初期表示はウィンドウサイズにフィット、初期サイズは `config.json` の `gallery.detail_window_size` で変更可能）が開きます。
 - PySide6 アプリ内では起動時に `matplotlib.use("Agg")` を設定しておくと、バックエンド競合を防げます（動作例は `sample_gallery.py` を参照）。
+
+## 設定エディタ（GUI）
+
+`config.json`（既定の保存先：`%USERPROFILE%\.plt_ternary\config.json`）をライブプレビュー付きで編集する専用アプリを起動できます。
+
+```powershell
+python -m ternary_chart.config_editor
+# pip install 済みの場合
+ternary-chart-config
+```
 
 
