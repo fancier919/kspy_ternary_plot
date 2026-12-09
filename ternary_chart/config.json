@@ -92,6 +92,15 @@
     "handlelength": 0.8,
     "handletextpad": 0.4
   },
+  "legend2": {
+    "loc": "upper right",
+    "bbox_to_anchor": null,
+    "gap": 0.03
+  },
+  "gallery": {
+    "detail_window_size": [900, 740],
+    "detail_dpi": 240
+  },
   "series_styles": [
     {
       "marker": "o",

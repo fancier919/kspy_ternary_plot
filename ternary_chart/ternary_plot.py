@@ -7,6 +7,7 @@ import math
 import re
 import shutil
 import xml.etree.ElementTree as ET
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -473,29 +474,29 @@ def _draw_vertex_box(
     return ax.text(x, y, text, **text_kwargs)
 
 
-def _draw_legend(
+LegendGroups = Sequence[Sequence[str]] | Mapping[str, Sequence[str]]
+
+
+def _build_legend_box(
     ax: Axes,
-    has_series: bool,
-    cfg: dict[str, Any],
+    handles: Sequence[Any],
+    labels: Sequence[str],
+    leg_cfg: dict[str, Any],
     *,
-    y_override: float | None = None,
-) -> Legend | None:
-    """Draw the top-right legend."""
-    if not has_series:
-        return None
-
-    leg_cfg = cfg["legend"]
-    anchor_x = float(leg_cfg["bbox_to_anchor"][0])
-    anchor_y = float(leg_cfg["bbox_to_anchor"][1])
-    if y_override is not None:
-        anchor_y = y_override
-
+    anchor_x: float,
+    anchor_y: float,
+    title_override: str | None = None,
+) -> Legend:
+    """Create a styled matplotlib Legend box."""
+    title = title_override if title_override is not None else leg_cfg.get("title")
     legend = ax.legend(
+        handles,
+        labels,
         loc=leg_cfg["loc"],
         bbox_to_anchor=(anchor_x, anchor_y),
         borderaxespad=0.0,
         fontsize=leg_cfg["fontsize"],
-        title=leg_cfg.get("title"),
+        title=title,
         frameon=leg_cfg["frameon"],
         fancybox=leg_cfg["fancybox"],
         facecolor=leg_cfg["facecolor"],
@@ -509,6 +510,122 @@ def _draw_legend(
         legend.get_frame().set_linewidth(leg_cfg["linewidth"])
         legend.set_zorder(10)
     return legend
+
+
+def _draw_legends_and_align(
+    ax: Axes,
+    fig: Figure,
+    has_series: bool,
+    cfg: dict[str, Any],
+    *,
+    vertex_text: Text | None,
+    legend_groups: LegendGroups | None,
+) -> None:
+    """Draw one or two independent legend boxes and align vertex description box."""
+    legend_y_override: float | None = None
+    vbox_axes = None
+    renderer = None
+    if vertex_text is not None:
+        renderer = _get_renderer(fig)
+        bbox_patch = vertex_text.get_bbox_patch()
+        if bbox_patch is not None:
+            vertex_text.update_bbox_position_size(renderer)
+            bbox_disp = bbox_patch.get_window_extent(renderer=renderer)
+        else:
+            bbox_disp = vertex_text.get_window_extent(renderer=renderer)
+        vbox_axes = ax.transAxes.inverted().transform_bbox(bbox_disp)
+        gap = cfg.get("vertex_box", {}).get("gap", 0.03)
+        legend_y_override = float(vbox_axes.y0) - gap
+
+    if not has_series:
+        return
+
+    all_handles, all_labels = ax.get_legend_handles_labels()
+    label_to_handle = dict(zip(all_labels, all_handles, strict=True))
+
+    # Build list of (optional_title, handles, labels)
+    groups: list[tuple[str | None, list[Any], list[str]]] = []
+    if legend_groups is None:
+        groups.append((None, list(all_handles), list(all_labels)))
+    elif isinstance(legend_groups, Mapping):
+        for g_title, names in legend_groups.items():
+            gh = [label_to_handle[n] for n in names if n in label_to_handle]
+            gl = [n for n in names if n in label_to_handle]
+            if gh:
+                groups.append((str(g_title), gh, gl))
+    else:
+        for names in legend_groups:
+            gh = [label_to_handle[n] for n in names if n in label_to_handle]
+            gl = [n for n in names if n in label_to_handle]
+            if gh:
+                groups.append((None, gh, gl))
+
+    if not groups:
+        return
+
+    leg_cfg = cfg["legend"]
+    anchor1_x = float(leg_cfg["bbox_to_anchor"][0])
+    anchor1_y = (
+        legend_y_override
+        if legend_y_override is not None
+        else float(leg_cfg["bbox_to_anchor"][1])
+    )
+
+    title1, handles1, labels1 = groups[0]
+    legend1 = _build_legend_box(
+        ax,
+        handles1,
+        labels1,
+        leg_cfg,
+        anchor_x=anchor1_x,
+        anchor_y=anchor1_y,
+        title_override=title1,
+    )
+
+    if vertex_text is not None and vbox_axes is not None and renderer is not None:
+        leg_disp = legend1.get_window_extent(renderer=renderer)
+        leg_axes = ax.transAxes.inverted().transform_bbox(leg_disp)
+        if leg_axes.width > vbox_axes.width:
+            vertex_text.set_horizontalalignment("left")
+            vertex_text.set_x(float(leg_axes.x0))
+        else:
+            vertex_text.set_horizontalalignment("right")
+            vertex_text.set_x(float(leg_axes.x1))
+
+    if len(groups) < 2:
+        return
+
+    # Keep legend1 when adding subsequent independent legend boxes
+    ax.add_artist(legend1)
+    prev_legend = legend1
+    leg2_raw = cfg.get("legend2", {})
+    leg2_cfg = _deep_merge(leg_cfg, leg2_raw) if isinstance(leg2_raw, dict) else leg_cfg
+
+    for g_idx, (g_title, g_handles, g_labels) in enumerate(groups[1:], start=2):
+        custom_anchor = leg2_raw.get("bbox_to_anchor") if g_idx == 2 else None
+        if isinstance(custom_anchor, (list, tuple)) and len(custom_anchor) == 2:
+            ax2_x = float(custom_anchor[0])
+            ax2_y = float(custom_anchor[1])
+        else:
+            if renderer is None:
+                renderer = _get_renderer(fig)
+            prev_disp = prev_legend.get_window_extent(renderer=renderer)
+            prev_axes = ax.transAxes.inverted().transform_bbox(prev_disp)
+            gap2 = float(leg2_cfg.get("gap", 0.03))
+            ax2_x = anchor1_x
+            ax2_y = float(prev_axes.y0) - gap2
+
+        prev_legend = _build_legend_box(
+            ax,
+            g_handles,
+            g_labels,
+            leg2_cfg,
+            anchor_x=ax2_x,
+            anchor_y=ax2_y,
+            title_override=g_title,
+        )
+        if g_idx < len(groups):
+            ax.add_artist(prev_legend)
 
 
 def _read_svg_bytes(svg: str | Path) -> bytes:
@@ -840,6 +957,7 @@ def create_ternary_chart(
     *,
     vertices: tuple[str, str, str] = ("A", "B", "C"),
     vertex_descriptions: dict[str, str] | tuple[str, str, str] | None = None,
+    legend_groups: LegendGroups | None = None,
     svg_images: list[dict[str, Any]] | None = None,
     config_path: str | Path | None = None,
     config: dict[str, Any] | None = None,
@@ -905,39 +1023,14 @@ def create_ternary_chart(
 
         fig.tight_layout()
 
-        legend_y_override: float | None = None
-        vbox_axes = None
-        renderer = None
-        if vertex_text is not None:
-            renderer = _get_renderer(fig)
-            bbox_patch = vertex_text.get_bbox_patch()
-            if bbox_patch is not None:
-                vertex_text.update_bbox_position_size(renderer)
-                bbox_disp = bbox_patch.get_window_extent(renderer=renderer)
-            else:
-                bbox_disp = vertex_text.get_window_extent(renderer=renderer)
-            vbox_axes = ax.transAxes.inverted().transform_bbox(bbox_disp)
-            gap = cfg.get("vertex_box", {}).get("gap", 0.03)
-            legend_y_override = float(vbox_axes.y0) - gap
-
-        legend = _draw_legend(ax, bool(serieses), cfg, y_override=legend_y_override)
-
-        if (
-            vertex_text is not None
-            and legend is not None
-            and vbox_axes is not None
-            and renderer is not None
-        ):
-            leg_disp = legend.get_window_extent(renderer=renderer)
-            leg_axes = ax.transAxes.inverted().transform_bbox(leg_disp)
-            if leg_axes.width > vbox_axes.width:
-                # Legend is wider: align left edges
-                vertex_text.set_horizontalalignment("left")
-                vertex_text.set_x(float(leg_axes.x0))
-            else:
-                # Vertex description is wider (or equal): align right edges
-                vertex_text.set_horizontalalignment("right")
-                vertex_text.set_x(float(leg_axes.x1))
+        _draw_legends_and_align(
+            ax,
+            fig,
+            bool(serieses),
+            cfg,
+            vertex_text=vertex_text,
+            legend_groups=legend_groups,
+        )
 
         if svg_images:
             for item in svg_images:
@@ -1271,6 +1364,7 @@ def create_double_ternary_chart(
     *,
     vertices: tuple[str, str, str, str] = ("A", "B", "C", "D"),
     vertex_descriptions: dict[str, str] | tuple[str, str, str, str] | None = None,
+    legend_groups: LegendGroups | None = None,
     gap_pct: float | None = None,
     svg_images: list[dict[str, Any]] | None = None,
     config_path: str | Path | None = None,
@@ -1302,7 +1396,15 @@ def create_double_ternary_chart(
 
     # Overlay double_ternary section onto common sections
     cfg = dict(merged_raw)
-    for section in ("figure", "vertices", "ticks", "info_box", "vertex_box", "legend"):
+    for section in (
+        "figure",
+        "vertices",
+        "ticks",
+        "info_box",
+        "vertex_box",
+        "legend",
+        "legend2",
+    ):
         if isinstance(double_cfg.get(section), dict) and isinstance(
             cfg.get(section), dict
         ):
@@ -1354,37 +1456,14 @@ def create_double_ternary_chart(
 
         fig.tight_layout()
 
-        legend_y_override: float | None = None
-        vbox_axes = None
-        renderer = None
-        if vertex_text is not None:
-            renderer = _get_renderer(fig)
-            bbox_patch = vertex_text.get_bbox_patch()
-            if bbox_patch is not None:
-                vertex_text.update_bbox_position_size(renderer)
-                bbox_disp = bbox_patch.get_window_extent(renderer=renderer)
-            else:
-                bbox_disp = vertex_text.get_window_extent(renderer=renderer)
-            vbox_axes = ax.transAxes.inverted().transform_bbox(bbox_disp)
-            gap = cfg.get("vertex_box", {}).get("gap", 0.03)
-            legend_y_override = float(vbox_axes.y0) - gap
-
-        legend = _draw_legend(ax, has_series, cfg, y_override=legend_y_override)
-
-        if (
-            vertex_text is not None
-            and legend is not None
-            and vbox_axes is not None
-            and renderer is not None
-        ):
-            leg_disp = legend.get_window_extent(renderer=renderer)
-            leg_axes = ax.transAxes.inverted().transform_bbox(leg_disp)
-            if leg_axes.width > vbox_axes.width:
-                vertex_text.set_horizontalalignment("left")
-                vertex_text.set_x(float(leg_axes.x0))
-            else:
-                vertex_text.set_horizontalalignment("right")
-                vertex_text.set_x(float(leg_axes.x1))
+        _draw_legends_and_align(
+            ax,
+            fig,
+            has_series,
+            cfg,
+            vertex_text=vertex_text,
+            legend_groups=legend_groups,
+        )
 
         if svg_images:
             for item in svg_images:

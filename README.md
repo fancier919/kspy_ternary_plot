@@ -125,6 +125,8 @@ save_ternary_chart(fig, "output.png")
 - `vertex_descriptions`: `dict[str, str] | tuple[str, str, str] | None`
   - 凡例の上に表示する頂点の説明。辞書（例: `{"A": "Component 1", ...}`）または 3 要素タプルで指定。
   - 幅に応じて凡例と端を自動揃えします（凡例の方が広ければ左端揃え、頂点説明の方が広ければ右端揃え）。
+- `legend_groups`: `Sequence[Sequence[str]] | Mapping[str, Sequence[str]] | None`
+  - 凡例を独立した複数ボックスに分けたい場合に指定（例: `[["Series 1", "Series 2"], ["Series 3"]]` またはタイトル付き辞書 `{"Group A": [...], "Group B": [...]}`）。2つ目の位置は `config.json` の `legend2` で調整可能（既定は1つ目の直下に自動配置）。
 - `svg_images`: `list[dict] | None`
   - `add_svg_image(ax, **item)` に渡す引数の辞書リスト。
 - `config_path`: `str | Path | None`
@@ -344,7 +346,10 @@ win.show()
 ```
 
 - 各グラフの辞書には `create_ternary_chart`（`serieses`）または `create_double_ternary_chart`（`serieses_abc`, `serieses_cda`）の引数をそのまま渡せます。
+- マトリクスモードではツールバーから行ラベルの「折り返し / 90°回転」や「空セルを詰める」を切り替えられます。
+- 各カードのチェックボックスで複数選択し、一括保存（SVG/PNG）、通常クリップボードコピー（PNG）、起動中の Excel を媒介したベクター SVG クリップボードコピー（ブックの保存済み状態を維持）が可能です。
+- ツールバーの「全体を保存 / 全体をコピー」で、ギャラリーの見た目そのままを1枚の PNG 画像として出力・コピーできます。
+- カードをクリックするとズーム・パン対応の詳細ウィンドウ（初期表示はウィンドウサイズにフィット、初期サイズは `config.json` の `gallery.detail_window_size` で変更可能）が開きます。
 - PySide6 アプリ内では起動時に `matplotlib.use("Agg")` を設定しておくと、バックエンド競合を防げます（動作例は `sample_gallery.py` を参照）。
-- カードをクリックすると拡大ダイアログが開き、単体で SVG / PNG（300dpi）保存ができます。
 
 

@@ -171,6 +171,27 @@ python -c "from ternary_chart import init_user_config; print(init_user_config())
 
 ---
 
+### `legend2`（2つ目の凡例ボックス設定・`legend_groups` 使用時）
+
+`legend_groups` で凡例を 2 つ以上に分けたときの、2 つ目以降の凡例ボックス用設定です。未指定項目は `legend` の設定をそのまま継承します。
+
+| キー | 型 | 既定値 | 説明 |
+| :--- | :--- | :--- | :--- |
+| `loc` | `str` | `"upper right"` | 2つ目の凡例のアンカー位置 |
+| `bbox_to_anchor` | `[float, float] \| null` | `null` | `null` の場合は 1 つ目の凡例の直下に自動配置。`[x, y]` 指定で任意の位置に配置可能 |
+| `gap` | `float` | `0.03` | `bbox_to_anchor` が `null` のときの、1 つ目の凡例との縦間隔（Axes 比率） |
+
+---
+
+### `gallery`（ギャラリーウィンドウ設定）
+
+| キー | 型 | 既定値 | 説明 |
+| :--- | :--- | :--- | :--- |
+| `detail_window_size` | `[int, int]` | `[900, 740]` | カードクリック時に開く詳細ウィンドウの初期サイズ `[幅, 高さ]`（px） |
+| `detail_dpi` | `int` | `240` | 詳細ウィンドウ表示・単体 PNG コピー時の描画解像度（DPI） |
+
+---
+
 ### `series_styles`（系列ごとのマーカースタイル配列）
 
 プロットした系列の順番（1番目、2番目、…）に対応するオブジェクト配列です。要素を増やせば何系列でも描画できます。

@@ -242,6 +242,7 @@ def render_via_server(
     fmt: Literal["png", "svg"] = "png",
     vertices: tuple[str, str, str] | tuple[str, str, str, str] | None = None,
     vertex_descriptions: dict[str, str] | tuple[str, ...] | None = None,
+    legend_groups: list[list[str]] | dict[str, list[str]] | None = None,
     gap_pct: float | None = None,
     svg_images: list[dict[str, Any]] | None = None,
     dpi: int | None = None,
@@ -281,6 +282,7 @@ def render_via_server(
             if isinstance(vertex_descriptions, tuple)
             else vertex_descriptions
         ),
+        "legend_groups": legend_groups,
         "svg_images": _serialize_svg_images(svg_images),
         "dpi": dpi,
         "pad_inches": pad_inches,

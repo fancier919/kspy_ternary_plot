@@ -38,13 +38,18 @@ def _make_series(
     return out
 
 
-def _build_charts(*, double: bool, matrix: bool) -> dict[str, ChartSpec]:
+def _build_charts(
+    *,
+    double: bool,
+    matrix: bool,
+    split_legend: bool = False,
+) -> dict[str, ChartSpec]:
     items = [
-        ("A-1", "A", "1", 101),
-        ("A-3", "A", "3", 103),
-        ("B-1", "B", "1", 201),
-        ("B-2", "B", "2", 202),
-        ("C-3", "C", "3", 303),
+        ("A-1", "Row_Alpha_LongLabel", "1", 101),
+        ("A-3", "Row_Alpha_LongLabel", "3", 103),
+        ("B-1", "Row_Beta_LongLabel", "1", 201),
+        ("B-2", "Row_Beta_LongLabel", "2", 202),
+        ("C-3", "Row_Gamma_LongLabel", "3", 303),
     ]
     charts: dict[str, ChartSpec] = {}
     for key, row, col, seed in items:
@@ -80,6 +85,8 @@ def _build_charts(*, double: bool, matrix: bool) -> dict[str, ChartSpec]:
                     "C": "Component 3",
                 },
             }
+        if split_legend:
+            spec["legend_groups"] = [["Series 1", "Series 2"], ["Series 3"]]
         if matrix:
             spec["row"] = row
             spec["col"] = col
@@ -99,10 +106,19 @@ def main() -> None:
         action="store_true",
         help="Use simple wrapping grid layout instead of row/col matrix layout.",
     )
+    parser.add_argument(
+        "--split-legend",
+        action="store_true",
+        help="Split legend into two independent boxes via legend_groups.",
+    )
     args = parser.parse_args()
 
     app = QApplication(sys.argv)
-    charts = _build_charts(double=args.double, matrix=not args.grid)
+    charts = _build_charts(
+        double=args.double,
+        matrix=not args.grid,
+        split_legend=args.split_legend,
+    )
 
     if args.grid:
         win = TernaryGalleryWindow(
@@ -114,7 +130,11 @@ def main() -> None:
     else:
         win = TernaryGalleryWindow(
             charts,
-            row_order=["A", "B", "C"],
+            row_order=[
+                "Row_Alpha_LongLabel",
+                "Row_Beta_LongLabel",
+                "Row_Gamma_LongLabel",
+            ],
             col_order=["1", "2", "3"],
             card_width=440 if args.double else 340,
             window_title="Ternary Gallery Demo (Matrix)",

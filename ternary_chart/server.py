@@ -112,6 +112,7 @@ def _render_from_payload(payload: dict[str, Any]) -> tuple[bytes, str]:
         raise TypeError("'info' must be an object or null.")
 
     svg_images = _parse_svg_images(payload.get("svg_images"))
+    legend_groups = payload.get("legend_groups")
     config_path = payload.get("config_path")
     config = payload.get("config")
 
@@ -139,6 +140,7 @@ def _render_from_payload(payload: dict[str, Any]) -> tuple[bytes, str]:
             info=info,
             vertices=vertices_4,
             vertex_descriptions=vdesc_4,
+            legend_groups=legend_groups,
             gap_pct=gap_pct,
             svg_images=svg_images,
             config_path=config_path,
@@ -155,6 +157,7 @@ def _render_from_payload(payload: dict[str, Any]) -> tuple[bytes, str]:
             info=info,
             vertices=vertices_3,
             vertex_descriptions=vdesc_3,
+            legend_groups=legend_groups,
             svg_images=svg_images,
             config_path=config_path,
             config=config,
