@@ -540,6 +540,10 @@ class TernaryConfigEditorWindow(QMainWindow):
         f1 = QFormLayout(g_info)
         self._info_x = _make_dspin(0.03, 0.0, 1.0, 0.01, 3)
         self._info_y = _make_dspin(0.96, 0.0, 1.0, 0.01, 3)
+        self._info_ha = QComboBox()
+        self._info_ha.addItems(["left", "center", "right"])
+        self._info_va = QComboBox()
+        self._info_va.addItems(["top", "center", "bottom"])
         self._info_fs = _make_dspin(10.0, 4.0, 32.0, 0.5, 1)
         self._info_col = _ColorButton("#111111")
         self._info_fc = _ColorButton("#FFFFFF")
@@ -554,6 +558,8 @@ class TernaryConfigEditorWindow(QMainWindow):
             self._info_pad,
         ):
             sp.valueChanged.connect(self._on_field_changed)
+        for cb_a in (self._info_ha, self._info_va):
+            cb_a.currentIndexChanged.connect(self._on_field_changed)
         for cb in (self._info_col, self._info_fc, self._info_ec):
             cb.color_changed.connect(self._on_field_changed)
         r_ixy = QHBoxLayout()
@@ -562,6 +568,12 @@ class TernaryConfigEditorWindow(QMainWindow):
         r_ixy.addWidget(QLabel("y:"))
         r_ixy.addWidget(self._info_y)
         f1.addRow("位置 (Axes比)", r_ixy)
+        r_ial = QHBoxLayout()
+        r_ial.addWidget(QLabel("ha:"))
+        r_ial.addWidget(self._info_ha)
+        r_ial.addWidget(QLabel("va:"))
+        r_ial.addWidget(self._info_va)
+        f1.addRow("揃え (ha / va)", r_ial)
         f1.addRow("fontsize", self._info_fs)
         f1.addRow("color", self._info_col)
         f1.addRow("facecolor", self._info_fc)
@@ -577,10 +589,22 @@ class TernaryConfigEditorWindow(QMainWindow):
         self._vb_fs = _make_dspin(9.5, 4.0, 32.0, 0.5, 1)
         self._vb_col = _ColorButton("#111111")
         self._vb_frame = QCheckBox("枠線を表示")
+        self._vb_fc = _ColorButton("#FFFFFF")
+        self._vb_ec = _ColorButton("#0F2B3C")
+        self._vb_lw = _make_dspin(1.0, 0.0, 5.0, 0.1, 2)
+        self._vb_pad = _make_dspin(0.5, 0.0, 3.0, 0.1, 2)
         self._vb_gap = _make_dspin(0.03, 0.0, 0.3, 0.005, 3)
-        for sp in (self._vb_x, self._vb_y, self._vb_fs, self._vb_gap):
+        for sp in (
+            self._vb_x,
+            self._vb_y,
+            self._vb_fs,
+            self._vb_lw,
+            self._vb_pad,
+            self._vb_gap,
+        ):
             sp.valueChanged.connect(self._on_field_changed)
-        self._vb_col.color_changed.connect(self._on_field_changed)
+        for cb in (self._vb_col, self._vb_fc, self._vb_ec):
+            cb.color_changed.connect(self._on_field_changed)
         self._vb_frame.toggled.connect(self._on_field_changed)
         r_vxy = QHBoxLayout()
         r_vxy.addWidget(QLabel("x:"))
@@ -591,6 +615,10 @@ class TernaryConfigEditorWindow(QMainWindow):
         f2.addRow("fontsize", self._vb_fs)
         f2.addRow("color", self._vb_col)
         f2.addRow("frameon", self._vb_frame)
+        f2.addRow("facecolor", self._vb_fc)
+        f2.addRow("edgecolor", self._vb_ec)
+        f2.addRow("linewidth", self._vb_lw)
+        f2.addRow("pad", self._vb_pad)
         f2.addRow("gap (凡例との間隔)", self._vb_gap)
         lay.addWidget(g_vb)
 
@@ -603,9 +631,14 @@ class TernaryConfigEditorWindow(QMainWindow):
         self._leg_x = _make_dspin(0.97, 0.0, 1.0, 0.01, 3)
         self._leg_y = _make_dspin(0.96, 0.0, 1.0, 0.01, 3)
         self._leg_fs = _make_dspin(9.5, 4.0, 32.0, 0.5, 1)
+        self._leg_title = QLineEdit()
+        self._leg_title.setPlaceholderText("空でタイトルなし")
+        self._leg_title.textChanged.connect(self._on_field_changed)
         self._leg_frame = QCheckBox("枠線を表示")
         self._leg_fancy = QCheckBox("角丸 (fancybox)")
+        self._leg_fc = _ColorButton("#FFFFFF")
         self._leg_ec = _ColorButton("#0F2B3C")
+        self._leg_falpha = _make_dspin(1.0, 0.0, 1.0, 0.05, 2)
         self._leg_lw = _make_dspin(1.0, 0.1, 5.0, 0.1, 2)
         self._leg_bpad = _make_dspin(0.6, 0.0, 3.0, 0.1, 2)
         self._leg_hlen = _make_dspin(0.8, 0.2, 4.0, 0.1, 2)
@@ -614,6 +647,7 @@ class TernaryConfigEditorWindow(QMainWindow):
             self._leg_x,
             self._leg_y,
             self._leg_fs,
+            self._leg_falpha,
             self._leg_lw,
             self._leg_bpad,
             self._leg_hlen,
@@ -622,6 +656,7 @@ class TernaryConfigEditorWindow(QMainWindow):
             sp.valueChanged.connect(self._on_field_changed)
         self._leg_frame.toggled.connect(self._on_field_changed)
         self._leg_fancy.toggled.connect(self._on_field_changed)
+        self._leg_fc.color_changed.connect(self._on_field_changed)
         self._leg_ec.color_changed.connect(self._on_field_changed)
         r_lxy = QHBoxLayout()
         r_lxy.addWidget(QLabel("x:"))
@@ -630,9 +665,12 @@ class TernaryConfigEditorWindow(QMainWindow):
         r_lxy.addWidget(self._leg_y)
         f3.addRow("bbox_to_anchor", r_lxy)
         f3.addRow("fontsize", self._leg_fs)
+        f3.addRow("title", self._leg_title)
         f3.addRow("frameon", self._leg_frame)
         f3.addRow("fancybox", self._leg_fancy)
+        f3.addRow("facecolor", self._leg_fc)
         f3.addRow("edgecolor", self._leg_ec)
+        f3.addRow("framealpha", self._leg_falpha)
         f3.addRow("linewidth", self._leg_lw)
         f3.addRow("borderpad", self._leg_bpad)
         f3.addRow("handlelength", self._leg_hlen)
@@ -651,8 +689,54 @@ class TernaryConfigEditorWindow(QMainWindow):
         self._leg2_x = _make_dspin(0.97, 0.0, 1.0, 0.01, 3)
         self._leg2_y = _make_dspin(0.60, 0.0, 1.0, 0.01, 3)
         self._leg2_gap = _make_dspin(0.03, 0.0, 0.3, 0.005, 3)
-        for sp in (self._leg2_x, self._leg2_y, self._leg2_gap):
+        self._leg2_title = QLineEdit()
+        self._leg2_title.setPlaceholderText("空でタイトルなし")
+        self._leg2_title.textChanged.connect(self._on_field_changed)
+        self._leg2_inherit = QCheckBox("スタイルは legend から継承する")
+        self._leg2_inherit.setChecked(True)
+
+        self._leg2_fs = _make_dspin(9.5, 4.0, 32.0, 0.5, 1)
+        self._leg2_frame = QCheckBox("枠線を表示")
+        self._leg2_fancy = QCheckBox("角丸 (fancybox)")
+        self._leg2_fc = _ColorButton("#FFFFFF")
+        self._leg2_ec = _ColorButton("#0F2B3C")
+        self._leg2_falpha = _make_dspin(1.0, 0.0, 1.0, 0.05, 2)
+        self._leg2_lw = _make_dspin(1.0, 0.1, 5.0, 0.1, 2)
+        self._leg2_bpad = _make_dspin(0.6, 0.0, 3.0, 0.1, 2)
+        self._leg2_hlen = _make_dspin(0.8, 0.2, 4.0, 0.1, 2)
+        self._leg2_htpad = _make_dspin(0.4, 0.0, 3.0, 0.1, 2)
+
+        self._leg2_style_widgets: list[QWidget] = [
+            self._leg2_fs,
+            self._leg2_frame,
+            self._leg2_fancy,
+            self._leg2_fc,
+            self._leg2_ec,
+            self._leg2_falpha,
+            self._leg2_lw,
+            self._leg2_bpad,
+            self._leg2_hlen,
+            self._leg2_htpad,
+        ]
+        self._leg2_inherit.toggled.connect(self._on_leg2_inherit_toggled)
+
+        for sp in (
+            self._leg2_x,
+            self._leg2_y,
+            self._leg2_gap,
+            self._leg2_fs,
+            self._leg2_falpha,
+            self._leg2_lw,
+            self._leg2_bpad,
+            self._leg2_hlen,
+            self._leg2_htpad,
+        ):
             sp.valueChanged.connect(self._on_field_changed)
+        self._leg2_frame.toggled.connect(self._on_field_changed)
+        self._leg2_fancy.toggled.connect(self._on_field_changed)
+        self._leg2_fc.color_changed.connect(self._on_field_changed)
+        self._leg2_ec.color_changed.connect(self._on_field_changed)
+
         r_l2xy = QHBoxLayout()
         r_l2xy.addWidget(QLabel("x:"))
         r_l2xy.addWidget(self._leg2_x)
@@ -660,6 +744,18 @@ class TernaryConfigEditorWindow(QMainWindow):
         r_l2xy.addWidget(self._leg2_y)
         f4.addRow("bbox_to_anchor", r_l2xy)
         f4.addRow("gap", self._leg2_gap)
+        f4.addRow("title", self._leg2_title)
+        f4.addRow("style", self._leg2_inherit)
+        f4.addRow("fontsize", self._leg2_fs)
+        f4.addRow("frameon", self._leg2_frame)
+        f4.addRow("fancybox", self._leg2_fancy)
+        f4.addRow("facecolor", self._leg2_fc)
+        f4.addRow("edgecolor", self._leg2_ec)
+        f4.addRow("framealpha", self._leg2_falpha)
+        f4.addRow("linewidth", self._leg2_lw)
+        f4.addRow("borderpad", self._leg2_bpad)
+        f4.addRow("handlelength", self._leg2_hlen)
+        f4.addRow("handletextpad", self._leg2_htpad)
         lay.addWidget(g_leg2)
 
         lay.addStretch(1)
@@ -830,7 +926,164 @@ class TernaryConfigEditorWindow(QMainWindow):
             egrid.addWidget(cm, idx, 1)
             egrid.addWidget(cl, idx, 2)
         f1.addRow("6辺の目盛設定", edge_box)
+
+        self._dbl_vob = _make_dspin(4.5, 0.0, 20.0, 0.5, 2)
+        self._dbl_vot = _make_dspin(4.5, 0.0, 20.0, 0.5, 2)
+        self._dbl_vol = _make_dspin(5.0, 0.0, 20.0, 0.5, 2)
+        self._dbl_vor = _make_dspin(5.0, 0.0, 20.0, 0.5, 2)
+        self._dbl_ix = _make_dspin(0.02, 0.0, 1.0, 0.01, 3)
+        self._dbl_iy = _make_dspin(0.04, 0.0, 1.0, 0.01, 3)
+        self._dbl_iha = QComboBox()
+        self._dbl_iha.addItems(["left", "center", "right"])
+        self._dbl_iva = QComboBox()
+        self._dbl_iva.addItems(["bottom", "center", "top"])
+        self._dbl_vbx = _make_dspin(0.98, 0.0, 1.0, 0.01, 3)
+        self._dbl_vby = _make_dspin(0.96, 0.0, 1.0, 0.01, 3)
+        self._dbl_lloc = QComboBox()
+        self._dbl_lloc.addItems(_LEGEND_LOCS)
+        self._dbl_lx = _make_dspin(0.98, 0.0, 1.0, 0.01, 3)
+        self._dbl_ly = _make_dspin(0.96, 0.0, 1.0, 0.01, 3)
+        for sp in (
+            self._dbl_vob,
+            self._dbl_vot,
+            self._dbl_vol,
+            self._dbl_vor,
+            self._dbl_ix,
+            self._dbl_iy,
+            self._dbl_vbx,
+            self._dbl_vby,
+            self._dbl_lx,
+            self._dbl_ly,
+        ):
+            sp.valueChanged.connect(self._on_field_changed)
+        for cb_a in (self._dbl_iha, self._dbl_iva, self._dbl_lloc):
+            cb_a.currentIndexChanged.connect(self._on_field_changed)
+
+        r_dvo = QHBoxLayout()
+        r_dvo.addWidget(QLabel("下:"))
+        r_dvo.addWidget(self._dbl_vob)
+        r_dvo.addWidget(QLabel("上:"))
+        r_dvo.addWidget(self._dbl_vot)
+        r_dvo.addWidget(QLabel("左:"))
+        r_dvo.addWidget(self._dbl_vol)
+        r_dvo.addWidget(QLabel("右:"))
+        r_dvo.addWidget(self._dbl_vor)
+        f1.addRow("vertices.offset", r_dvo)
+
+        r_dixy = QHBoxLayout()
+        r_dixy.addWidget(QLabel("x:"))
+        r_dixy.addWidget(self._dbl_ix)
+        r_dixy.addWidget(QLabel("y:"))
+        r_dixy.addWidget(self._dbl_iy)
+        f1.addRow("info_box 位置", r_dixy)
+
+        r_dial = QHBoxLayout()
+        r_dial.addWidget(QLabel("ha:"))
+        r_dial.addWidget(self._dbl_iha)
+        r_dial.addWidget(QLabel("va:"))
+        r_dial.addWidget(self._dbl_iva)
+        f1.addRow("info_box 揃え", r_dial)
+
+        r_dvxy = QHBoxLayout()
+        r_dvxy.addWidget(QLabel("x:"))
+        r_dvxy.addWidget(self._dbl_vbx)
+        r_dvxy.addWidget(QLabel("y:"))
+        r_dvxy.addWidget(self._dbl_vby)
+        f1.addRow("vertex_box 位置", r_dvxy)
+
+        f1.addRow("legend.loc", self._dbl_lloc)
+        r_dlxy = QHBoxLayout()
+        r_dlxy.addWidget(QLabel("x:"))
+        r_dlxy.addWidget(self._dbl_lx)
+        r_dlxy.addWidget(QLabel("y:"))
+        r_dlxy.addWidget(self._dbl_ly)
+        f1.addRow("legend anchor", r_dlxy)
         lay.addWidget(g_dbl)
+
+        g_dbl_l2 = QGroupBox("2連図用 2つ目の凡例 (double_ternary.legend2)", w)
+        f1b = QFormLayout(g_dbl_l2)
+        self._dbl_l2_inherit = QCheckBox("共通の legend2 から継承する")
+        self._dbl_l2_inherit.setChecked(True)
+        self._dbl_l2_loc = QComboBox()
+        self._dbl_l2_loc.addItems(_LEGEND_LOCS)
+        self._dbl_l2_custom = QCheckBox("位置を手動指定 (OFF時は1つ目の直下)")
+        self._dbl_l2_x = _make_dspin(0.98, 0.0, 1.0, 0.01, 3)
+        self._dbl_l2_y = _make_dspin(0.60, 0.0, 1.0, 0.01, 3)
+        self._dbl_l2_gap = _make_dspin(0.03, 0.0, 0.3, 0.005, 3)
+        self._dbl_l2_title = QLineEdit()
+        self._dbl_l2_title.setPlaceholderText("空でタイトルなし")
+        self._dbl_l2_fs = _make_dspin(9.5, 4.0, 32.0, 0.5, 1)
+        self._dbl_l2_frame = QCheckBox("枠線を表示")
+        self._dbl_l2_fancy = QCheckBox("角丸 (fancybox)")
+        self._dbl_l2_fc = _ColorButton("#FFFFFF")
+        self._dbl_l2_ec = _ColorButton("#0F2B3C")
+        self._dbl_l2_falpha = _make_dspin(1.0, 0.0, 1.0, 0.05, 2)
+        self._dbl_l2_lw = _make_dspin(1.0, 0.1, 5.0, 0.1, 2)
+        self._dbl_l2_bpad = _make_dspin(0.6, 0.0, 3.0, 0.1, 2)
+        self._dbl_l2_hlen = _make_dspin(0.8, 0.2, 4.0, 0.1, 2)
+        self._dbl_l2_htpad = _make_dspin(0.4, 0.0, 3.0, 0.1, 2)
+
+        self._dbl_l2_widgets: list[QWidget] = [
+            self._dbl_l2_loc,
+            self._dbl_l2_custom,
+            self._dbl_l2_x,
+            self._dbl_l2_y,
+            self._dbl_l2_gap,
+            self._dbl_l2_title,
+            self._dbl_l2_fs,
+            self._dbl_l2_frame,
+            self._dbl_l2_fancy,
+            self._dbl_l2_fc,
+            self._dbl_l2_ec,
+            self._dbl_l2_falpha,
+            self._dbl_l2_lw,
+            self._dbl_l2_bpad,
+            self._dbl_l2_hlen,
+            self._dbl_l2_htpad,
+        ]
+        self._dbl_l2_inherit.toggled.connect(self._on_dbl_l2_inherit_toggled)
+        self._dbl_l2_loc.currentIndexChanged.connect(self._on_field_changed)
+        self._dbl_l2_custom.toggled.connect(self._on_field_changed)
+        self._dbl_l2_title.textChanged.connect(self._on_field_changed)
+        for sp in (
+            self._dbl_l2_x,
+            self._dbl_l2_y,
+            self._dbl_l2_gap,
+            self._dbl_l2_fs,
+            self._dbl_l2_falpha,
+            self._dbl_l2_lw,
+            self._dbl_l2_bpad,
+            self._dbl_l2_hlen,
+            self._dbl_l2_htpad,
+        ):
+            sp.valueChanged.connect(self._on_field_changed)
+        self._dbl_l2_frame.toggled.connect(self._on_field_changed)
+        self._dbl_l2_fancy.toggled.connect(self._on_field_changed)
+        self._dbl_l2_fc.color_changed.connect(self._on_field_changed)
+        self._dbl_l2_ec.color_changed.connect(self._on_field_changed)
+
+        f1b.addRow("継承", self._dbl_l2_inherit)
+        f1b.addRow("loc", self._dbl_l2_loc)
+        f1b.addRow("manual anchor", self._dbl_l2_custom)
+        r_dl2xy = QHBoxLayout()
+        r_dl2xy.addWidget(QLabel("x:"))
+        r_dl2xy.addWidget(self._dbl_l2_x)
+        r_dl2xy.addWidget(QLabel("y:"))
+        r_dl2xy.addWidget(self._dbl_l2_y)
+        f1b.addRow("bbox_to_anchor", r_dl2xy)
+        f1b.addRow("gap", self._dbl_l2_gap)
+        f1b.addRow("title", self._dbl_l2_title)
+        f1b.addRow("fontsize", self._dbl_l2_fs)
+        f1b.addRow("frameon", self._dbl_l2_frame)
+        f1b.addRow("fancybox", self._dbl_l2_fancy)
+        f1b.addRow("facecolor", self._dbl_l2_fc)
+        f1b.addRow("edgecolor", self._dbl_l2_ec)
+        f1b.addRow("framealpha", self._dbl_l2_falpha)
+        f1b.addRow("linewidth", self._dbl_l2_lw)
+        f1b.addRow("borderpad", self._dbl_l2_bpad)
+        f1b.addRow("handlelength", self._dbl_l2_hlen)
+        f1b.addRow("handletextpad", self._dbl_l2_htpad)
+        lay.addWidget(g_dbl_l2)
 
         g_gal = QGroupBox("ギャラリー設定 (gallery)", w)
         f2 = QFormLayout(g_gal)
@@ -850,9 +1103,13 @@ class TernaryConfigEditorWindow(QMainWindow):
         f3 = QFormLayout(g_srv)
         self._srv_host = QLineEdit("127.0.0.1")
         self._srv_port = _make_ispin(8765, 1024, 65535, 1)
+        self._srv_start_to = _make_dspin(15.0, 1.0, 120.0, 1.0, 1)
+        self._srv_req_to = _make_dspin(30.0, 1.0, 300.0, 1.0, 1)
         self._srv_qt = QCheckBox("起動時に PySide6 を事前ロード")
         f3.addRow("host", self._srv_host)
         f3.addRow("port", self._srv_port)
+        f3.addRow("startup_timeout (s)", self._srv_start_to)
+        f3.addRow("request_timeout (s)", self._srv_req_to)
         f3.addRow("preload_qt", self._srv_qt)
         lay.addWidget(g_srv)
 
@@ -920,6 +1177,8 @@ class TernaryConfigEditorWindow(QMainWindow):
             ib = cfg["info_box"]
             self._info_x.setValue(float(ib["x"]))
             self._info_y.setValue(float(ib["y"]))
+            self._info_ha.setCurrentText(str(ib.get("ha", "left")))
+            self._info_va.setCurrentText(str(ib.get("va", "top")))
             self._info_fs.setValue(float(ib["fontsize"]))
             self._info_col.set_color(str(ib["color"]))
             self._info_fc.set_color(str(ib["facecolor"]))
@@ -933,6 +1192,10 @@ class TernaryConfigEditorWindow(QMainWindow):
             self._vb_fs.setValue(float(vb.get("fontsize", 9.5)))
             self._vb_col.set_color(str(vb.get("color", "#111111")))
             self._vb_frame.setChecked(bool(vb.get("frameon", False)))
+            self._vb_fc.set_color(str(vb.get("facecolor", "#FFFFFF")))
+            self._vb_ec.set_color(str(vb.get("edgecolor", "#0F2B3C")))
+            self._vb_lw.setValue(float(vb.get("linewidth", 1.0)))
+            self._vb_pad.setValue(float(vb.get("pad", 0.5)))
             self._vb_gap.setValue(float(vb.get("gap", 0.03)))
 
             lg = cfg["legend"]
@@ -940,9 +1203,14 @@ class TernaryConfigEditorWindow(QMainWindow):
             self._leg_x.setValue(float(lg["bbox_to_anchor"][0]))
             self._leg_y.setValue(float(lg["bbox_to_anchor"][1]))
             self._leg_fs.setValue(float(lg["fontsize"]))
+            self._leg_title.setText(
+                "" if lg.get("title") is None else str(lg.get("title"))
+            )
             self._leg_frame.setChecked(bool(lg["frameon"]))
             self._leg_fancy.setChecked(bool(lg["fancybox"]))
+            self._leg_fc.set_color(str(lg.get("facecolor", "#FFFFFF")))
             self._leg_ec.set_color(str(lg["edgecolor"]))
+            self._leg_falpha.setValue(float(lg.get("framealpha", 1.0)))
             self._leg_lw.setValue(float(lg["linewidth"]))
             self._leg_bpad.setValue(float(lg["borderpad"]))
             self._leg_hlen.setValue(float(lg.get("handlelength", 0.8)))
@@ -958,6 +1226,36 @@ class TernaryConfigEditorWindow(QMainWindow):
                 self._leg2_x.setValue(float(anc2[0]))
                 self._leg2_y.setValue(float(anc2[1]))
             self._leg2_gap.setValue(float(lg2.get("gap", 0.03)))
+            self._leg2_title.setText(
+                "" if lg2.get("title") is None else str(lg2.get("title"))
+            )
+            leg2_style_keys = (
+                "fontsize",
+                "frameon",
+                "fancybox",
+                "facecolor",
+                "edgecolor",
+                "framealpha",
+                "linewidth",
+                "borderpad",
+                "handlelength",
+                "handletextpad",
+            )
+            has_custom_style = any(k in lg2 for k in leg2_style_keys)
+            self._leg2_inherit.setChecked(not has_custom_style)
+            eff_lg2 = _deep_merge(lg, lg2) if isinstance(lg2, dict) else lg
+            self._leg2_fs.setValue(float(eff_lg2.get("fontsize", 9.5)))
+            self._leg2_frame.setChecked(bool(eff_lg2.get("frameon", True)))
+            self._leg2_fancy.setChecked(bool(eff_lg2.get("fancybox", False)))
+            self._leg2_fc.set_color(str(eff_lg2.get("facecolor", "#FFFFFF")))
+            self._leg2_ec.set_color(str(eff_lg2.get("edgecolor", "#0F2B3C")))
+            self._leg2_falpha.setValue(float(eff_lg2.get("framealpha", 1.0)))
+            self._leg2_lw.setValue(float(eff_lg2.get("linewidth", 1.0)))
+            self._leg2_bpad.setValue(float(eff_lg2.get("borderpad", 0.6)))
+            self._leg2_hlen.setValue(float(eff_lg2.get("handlelength", 0.8)))
+            self._leg2_htpad.setValue(float(eff_lg2.get("handletextpad", 0.4)))
+            for sw in self._leg2_style_widgets:
+                sw.setEnabled(has_custom_style)
 
             self._series_table.setRowCount(0)
             for st in cfg.get("series_styles", []):
@@ -980,6 +1278,55 @@ class TernaryConfigEditorWindow(QMainWindow):
                 self._edge_label_chks[ek].setChecked(
                     bool(dl.get(ek, ek not in ("ca", "ac")))
                 )
+            dvt = dbl.get("vertices", {})
+            self._dbl_vob.setValue(float(dvt.get("offset_bottom", 4.5)))
+            self._dbl_vot.setValue(float(dvt.get("offset_top", 4.5)))
+            self._dbl_vol.setValue(float(dvt.get("offset_left", 5.0)))
+            self._dbl_vor.setValue(float(dvt.get("offset_right", 5.0)))
+            dib = dbl.get("info_box", {})
+            self._dbl_ix.setValue(float(dib.get("x", 0.02)))
+            self._dbl_iy.setValue(float(dib.get("y", 0.04)))
+            self._dbl_iha.setCurrentText(str(dib.get("ha", "left")))
+            self._dbl_iva.setCurrentText(str(dib.get("va", "bottom")))
+            dvb = dbl.get("vertex_box", {})
+            self._dbl_vbx.setValue(float(dvb.get("x", 0.98)))
+            self._dbl_vby.setValue(float(dvb.get("y", 0.96)))
+            dlg = dbl.get("legend", {})
+            self._dbl_lloc.setCurrentText(str(dlg.get("loc", lg["loc"])))
+            dl_anc = dlg.get("bbox_to_anchor", [0.98, 0.96])
+            self._dbl_lx.setValue(float(dl_anc[0]))
+            self._dbl_ly.setValue(float(dl_anc[1]))
+
+            dl2 = dbl.get("legend2")
+            has_dbl_l2 = isinstance(dl2, dict) and len(dl2) > 0
+            self._dbl_l2_inherit.setChecked(not has_dbl_l2)
+            eff_dl2 = _deep_merge(eff_lg2, dl2) if isinstance(dl2, dict) else eff_lg2
+            self._dbl_l2_loc.setCurrentText(
+                str(eff_dl2.get("loc", "upper right"))
+            )
+            dl2_anc = eff_dl2.get("bbox_to_anchor") if has_dbl_l2 else None
+            self._dbl_l2_custom.setChecked(
+                isinstance(dl2_anc, (list, tuple)) and len(dl2_anc) == 2
+            )
+            if isinstance(dl2_anc, (list, tuple)) and len(dl2_anc) == 2:
+                self._dbl_l2_x.setValue(float(dl2_anc[0]))
+                self._dbl_l2_y.setValue(float(dl2_anc[1]))
+            self._dbl_l2_gap.setValue(float(eff_dl2.get("gap", 0.03)))
+            self._dbl_l2_title.setText(
+                "" if eff_dl2.get("title") is None else str(eff_dl2.get("title"))
+            )
+            self._dbl_l2_fs.setValue(float(eff_dl2.get("fontsize", 9.5)))
+            self._dbl_l2_frame.setChecked(bool(eff_dl2.get("frameon", True)))
+            self._dbl_l2_fancy.setChecked(bool(eff_dl2.get("fancybox", False)))
+            self._dbl_l2_fc.set_color(str(eff_dl2.get("facecolor", "#FFFFFF")))
+            self._dbl_l2_ec.set_color(str(eff_dl2.get("edgecolor", "#0F2B3C")))
+            self._dbl_l2_falpha.setValue(float(eff_dl2.get("framealpha", 1.0)))
+            self._dbl_l2_lw.setValue(float(eff_dl2.get("linewidth", 1.0)))
+            self._dbl_l2_bpad.setValue(float(eff_dl2.get("borderpad", 0.6)))
+            self._dbl_l2_hlen.setValue(float(eff_dl2.get("handlelength", 0.8)))
+            self._dbl_l2_htpad.setValue(float(eff_dl2.get("handletextpad", 0.4)))
+            for dw in self._dbl_l2_widgets:
+                dw.setEnabled(has_dbl_l2)
 
             gal = cfg.get("gallery", {})
             gsz = gal.get("detail_window_size", [900, 740])
@@ -990,6 +1337,8 @@ class TernaryConfigEditorWindow(QMainWindow):
             srv = cfg.get("server", {})
             self._srv_host.setText(str(srv.get("host", "127.0.0.1")))
             self._srv_port.setValue(int(srv.get("port", 8765)))
+            self._srv_start_to.setValue(float(srv.get("startup_timeout", 15.0)))
+            self._srv_req_to.setValue(float(srv.get("request_timeout", 30.0)))
             self._srv_qt.setChecked(bool(srv.get("preload_qt", True)))
         finally:
             self._loading = False
@@ -1000,37 +1349,37 @@ class TernaryConfigEditorWindow(QMainWindow):
         fams = [x.strip() for x in self._font_family.text().split(",") if x.strip()]
         cfg.setdefault("font", {})["family"] = fams or ["BIZ UDGothic", "sans-serif"]
 
-        cfg["plot"] = {
-            "rasterize_mode": self._rast_mode.currentText(),
-            "rasterize_threshold": self._rast_thresh.value(),
-        }
+        pl = cfg.setdefault("plot", {})
+        pl["rasterize_mode"] = self._rast_mode.currentText()
+        pl["rasterize_threshold"] = self._rast_thresh.value()
 
-        fg = cfg["figure"]
+        fg = cfg.setdefault("figure", {})
         fg["figsize"] = [self._fig_w.value(), self._fig_h.value()]
         fg["dpi"] = self._fig_dpi.value()
         fg["pad_inches"] = self._fig_pad.value()
         fg["facecolor"] = self._fig_bg.color()
         fg["xlim"] = [self._xlim_min.value(), self._xlim_max.value()]
         fg["ylim"] = [self._ylim_min.value(), self._ylim_max.value()]
-        fg["outer_border"] = {
-            "enabled": self._border_en.isChecked(),
-            "color": self._border_col.color(),
-            "linewidth": self._border_lw.value(),
-        }
+        ob = fg.setdefault("outer_border", {})
+        ob["enabled"] = self._border_en.isChecked()
+        ob["color"] = self._border_col.color()
+        ob["linewidth"] = self._border_lw.value()
 
-        cfg["triangle"] = {
-            "edge_color": self._tri_col.color(),
-            "edge_linewidth": self._tri_lw.value(),
-        }
+        tri = cfg.setdefault("triangle", {})
+        tri["edge_color"] = self._tri_col.color()
+        tri["edge_linewidth"] = self._tri_lw.value()
 
-        gr = cfg["grid"]
-        gr["steps"] = _parse_steps(self._grid_steps.text(), gr["steps"])
+        gr = cfg.setdefault("grid", {})
+        default_grid_steps = [10, 20, 30, 40, 50, 60, 70, 80, 90]
+        gr["steps"] = _parse_steps(
+            self._grid_steps.text(), gr.get("steps", default_grid_steps)
+        )
         gr["color"] = self._grid_col.color()
         gr["linewidth"] = self._grid_lw.value()
         gr["linestyle"] = self._grid_ls.currentText()
         gr["alpha"] = self._grid_alpha.value()
 
-        tk = cfg["ticks"]
+        tk = cfg.setdefault("ticks", {})
         tk["steps"] = _parse_steps(
             self._tick_steps.text(), tk.get("steps", [20, 40, 60, 80])
         )
@@ -1042,7 +1391,7 @@ class TernaryConfigEditorWindow(QMainWindow):
         tk["fontsize"] = self._tick_fs.value()
         tk["color"] = self._tick_col.color()
 
-        vt = cfg["vertices"]
+        vt = cfg.setdefault("vertices", {})
         vt["fontsize"] = self._vert_fs.value()
         vt["fontweight"] = self._vert_fw.currentText()
         vt["color"] = self._vert_col.color()
@@ -1050,9 +1399,11 @@ class TernaryConfigEditorWindow(QMainWindow):
         vt["offset_right"] = self._vert_or.value()
         vt["offset_top"] = self._vert_ot.value()
 
-        ib = cfg["info_box"]
+        ib = cfg.setdefault("info_box", {})
         ib["x"] = self._info_x.value()
         ib["y"] = self._info_y.value()
+        ib["ha"] = self._info_ha.currentText()
+        ib["va"] = self._info_va.currentText()
         ib["fontsize"] = self._info_fs.value()
         ib["color"] = self._info_col.color()
         ib["facecolor"] = self._info_fc.color()
@@ -1066,29 +1417,68 @@ class TernaryConfigEditorWindow(QMainWindow):
         vb["fontsize"] = self._vb_fs.value()
         vb["color"] = self._vb_col.color()
         vb["frameon"] = self._vb_frame.isChecked()
+        vb["facecolor"] = self._vb_fc.color()
+        vb["edgecolor"] = self._vb_ec.color()
+        vb["linewidth"] = self._vb_lw.value()
+        vb["pad"] = self._vb_pad.value()
         vb["gap"] = self._vb_gap.value()
 
-        lg = cfg["legend"]
+        lg = cfg.setdefault("legend", {})
         lg["loc"] = self._leg_loc.currentText()
         lg["bbox_to_anchor"] = [self._leg_x.value(), self._leg_y.value()]
         lg["fontsize"] = self._leg_fs.value()
+        leg_title_txt = self._leg_title.text().strip()
+        lg["title"] = leg_title_txt if leg_title_txt else None
         lg["frameon"] = self._leg_frame.isChecked()
         lg["fancybox"] = self._leg_fancy.isChecked()
+        lg["facecolor"] = self._leg_fc.color()
         lg["edgecolor"] = self._leg_ec.color()
+        lg["framealpha"] = self._leg_falpha.value()
         lg["linewidth"] = self._leg_lw.value()
         lg["borderpad"] = self._leg_bpad.value()
         lg["handlelength"] = self._leg_hlen.value()
         lg["handletextpad"] = self._leg_htpad.value()
 
-        cfg["legend2"] = {
-            "loc": self._leg2_loc.currentText(),
-            "bbox_to_anchor": (
-                [self._leg2_x.value(), self._leg2_y.value()]
-                if self._leg2_custom.isChecked()
-                else None
-            ),
-            "gap": self._leg2_gap.value(),
-        }
+        lg2 = cfg.setdefault("legend2", {})
+        lg2["loc"] = self._leg2_loc.currentText()
+        lg2["bbox_to_anchor"] = (
+            [self._leg2_x.value(), self._leg2_y.value()]
+            if self._leg2_custom.isChecked()
+            else None
+        )
+        lg2["gap"] = self._leg2_gap.value()
+        leg2_title_txt = self._leg2_title.text().strip()
+        if leg2_title_txt:
+            lg2["title"] = leg2_title_txt
+        elif "title" in lg2:
+            lg2["title"] = None
+
+        leg2_style_keys = (
+            "fontsize",
+            "frameon",
+            "fancybox",
+            "facecolor",
+            "edgecolor",
+            "framealpha",
+            "linewidth",
+            "borderpad",
+            "handlelength",
+            "handletextpad",
+        )
+        if self._leg2_inherit.isChecked():
+            for k in leg2_style_keys:
+                lg2.pop(k, None)
+        else:
+            lg2["fontsize"] = self._leg2_fs.value()
+            lg2["frameon"] = self._leg2_frame.isChecked()
+            lg2["fancybox"] = self._leg2_fancy.isChecked()
+            lg2["facecolor"] = self._leg2_fc.color()
+            lg2["edgecolor"] = self._leg2_ec.color()
+            lg2["framealpha"] = self._leg2_falpha.value()
+            lg2["linewidth"] = self._leg2_lw.value()
+            lg2["borderpad"] = self._leg2_bpad.value()
+            lg2["handlelength"] = self._leg2_hlen.value()
+            lg2["handletextpad"] = self._leg2_htpad.value()
 
         styles: list[dict[str, Any]] = []
         for r in range(self._series_table.rowCount()):
@@ -1131,17 +1521,68 @@ class TernaryConfigEditorWindow(QMainWindow):
         dtk["show_edge_labels"] = {
             ek: self._edge_label_chks[ek].isChecked() for ek in _DOUBLE_EDGES
         }
+        dvt = dbl.setdefault("vertices", {})
+        dvt["offset_bottom"] = self._dbl_vob.value()
+        dvt["offset_top"] = self._dbl_vot.value()
+        dvt["offset_left"] = self._dbl_vol.value()
+        dvt["offset_right"] = self._dbl_vor.value()
+        dib = dbl.setdefault("info_box", {})
+        dib["x"] = self._dbl_ix.value()
+        dib["y"] = self._dbl_iy.value()
+        dib["ha"] = self._dbl_iha.currentText()
+        dib["va"] = self._dbl_iva.currentText()
+        dvb = dbl.setdefault("vertex_box", {})
+        dvb["x"] = self._dbl_vbx.value()
+        dvb["y"] = self._dbl_vby.value()
+        dlg = dbl.setdefault("legend", {})
+        dlg["loc"] = self._dbl_lloc.currentText()
+        dlg["bbox_to_anchor"] = [self._dbl_lx.value(), self._dbl_ly.value()]
 
-        cfg["gallery"] = {
-            "detail_window_size": [self._gal_w.value(), self._gal_h.value()],
-            "detail_dpi": self._gal_dpi.value(),
-        }
+        if self._dbl_l2_inherit.isChecked():
+            dbl.pop("legend2", None)
+        else:
+            dl2 = dbl.setdefault("legend2", {})
+            dl2["loc"] = self._dbl_l2_loc.currentText()
+            dl2["bbox_to_anchor"] = (
+                [self._dbl_l2_x.value(), self._dbl_l2_y.value()]
+                if self._dbl_l2_custom.isChecked()
+                else None
+            )
+            dl2["gap"] = self._dbl_l2_gap.value()
+            dl2_t = self._dbl_l2_title.text().strip()
+            dl2["title"] = dl2_t if dl2_t else None
+            dl2["fontsize"] = self._dbl_l2_fs.value()
+            dl2["frameon"] = self._dbl_l2_frame.isChecked()
+            dl2["fancybox"] = self._dbl_l2_fancy.isChecked()
+            dl2["facecolor"] = self._dbl_l2_fc.color()
+            dl2["edgecolor"] = self._dbl_l2_ec.color()
+            dl2["framealpha"] = self._dbl_l2_falpha.value()
+            dl2["linewidth"] = self._dbl_l2_lw.value()
+            dl2["borderpad"] = self._dbl_l2_bpad.value()
+            dl2["handlelength"] = self._dbl_l2_hlen.value()
+            dl2["handletextpad"] = self._dbl_l2_htpad.value()
+
+        gal = cfg.setdefault("gallery", {})
+        gal["detail_window_size"] = [self._gal_w.value(), self._gal_h.value()]
+        gal["detail_dpi"] = self._gal_dpi.value()
 
         srv = cfg.setdefault("server", {})
         srv["host"] = self._srv_host.text().strip() or "127.0.0.1"
         srv["port"] = self._srv_port.value()
+        srv["startup_timeout"] = self._srv_start_to.value()
+        srv["request_timeout"] = self._srv_req_to.value()
         srv["preload_qt"] = self._srv_qt.isChecked()
         return cfg
+
+    def _on_leg2_inherit_toggled(self, inherit: bool) -> None:
+        for sw in self._leg2_style_widgets:
+            sw.setEnabled(not inherit)
+        self._on_field_changed()
+
+    def _on_dbl_l2_inherit_toggled(self, inherit: bool) -> None:
+        for dw in self._dbl_l2_widgets:
+            dw.setEnabled(not inherit)
+        self._on_field_changed()
 
     def _on_field_changed(self, *_args: Any) -> None:
         if self._loading:

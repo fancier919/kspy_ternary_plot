@@ -145,7 +145,7 @@ def load_config(config_path: str | Path | None = None) -> dict[str, Any]:
     with DEFAULT_CONFIG_PATH.open("r", encoding="utf-8") as f:
         default_cfg: dict[str, Any] = json.load(f)
 
-    if config_path is not None:
+    if config_path:
         target = Path(config_path)
         with target.open("r", encoding="utf-8") as f:
             override_cfg: dict[str, Any] = json.load(f)
@@ -340,27 +340,27 @@ def _draw_triangle_base(
 
 def _plot_series(
     ax: Axes,
-    serieses: dict[str, dict[str, list[float]]],
+    serieses: dict[str, dict[str, list[float]]] | None,
     cfg: dict[str, Any],
-) -> None:
+) -> bool:
     """Plot series using marker styles defined in config."""
+    series_map = serieses or {}
+    if not series_map:
+        return False
+
     styles = cfg["series_styles"]
-    if len(styles) < len(serieses):
+    if len(styles) < len(series_map):
         raise ValueError(
             f"Config defines only {len(styles)} series_styles, "
-            f"but {len(serieses)} series were provided."
+            f"but {len(series_map)} series were provided."
         )
 
-    total_points = sum(len(coords.get("X", [])) for coords in serieses.values())
+    total_points = sum(len(coords.get("X", [])) for coords in series_map.values())
     rasterized = _should_rasterize_points(total_points, cfg)
 
-    for idx, (name, coords) in enumerate(serieses.items()):
-        if "X" not in coords or "Y" not in coords:
-            raise KeyError(
-                f"Series '{name}' must contain 'X' and 'Y' keys."
-            )
-        xs = coords["X"]
-        ys = coords["Y"]
+    for idx, (name, coords) in enumerate(series_map.items()):
+        xs = coords.get("X", []) if coords else []
+        ys = coords.get("Y", []) if coords else []
         if len(xs) != len(ys):
             raise ValueError(
                 f"Series '{name}' has mismatched lengths: "
@@ -382,6 +382,7 @@ def _plot_series(
             zorder=5,
             rasterized=rasterized,
         )
+    return True
 
 
 def _draw_info_box(
@@ -952,10 +953,10 @@ def add_svg_image(
 
 
 def create_ternary_chart(
-    serieses: dict[str, dict[str, list[float]]],
+    serieses: dict[str, dict[str, list[float]]] | None = None,
     info: dict[str, str | float] | None = None,
     *,
-    vertices: tuple[str, str, str] = ("A", "B", "C"),
+    vertices: tuple[str, str, str] | None = None,
     vertex_descriptions: dict[str, str] | tuple[str, str, str] | None = None,
     legend_groups: LegendGroups | None = None,
     svg_images: list[dict[str, Any]] | None = None,
@@ -1016,17 +1017,20 @@ def create_ternary_chart(
             else:
                 spine.set_visible(False)
 
-        _draw_triangle_base(ax, vertices, cfg)
-        _plot_series(ax, serieses, cfg)
+        resolved_vertices = vertices if vertices is not None else ("A", "B", "C")
+        _draw_triangle_base(ax, resolved_vertices, cfg)
+        has_series = _plot_series(ax, serieses, cfg)
         _draw_info_box(ax, info, cfg)
-        vertex_text = _draw_vertex_box(ax, vertex_descriptions, vertices, cfg)
+        vertex_text = _draw_vertex_box(
+            ax, vertex_descriptions, resolved_vertices, cfg
+        )
 
         fig.tight_layout()
 
         _draw_legends_and_align(
             ax,
             fig,
-            bool(serieses),
+            has_series,
             cfg,
             vertex_text=vertex_text,
             legend_groups=legend_groups,
@@ -1269,17 +1273,21 @@ def _draw_double_triangle_base(
 
 def _plot_double_series(
     ax: Axes,
-    serieses_abc: dict[str, dict[str, list[float]]],
+    serieses_abc: dict[str, dict[str, list[float]]] | None,
     serieses_cda: dict[str, dict[str, list[float]]] | None,
     gap_pct: float,
     cfg: dict[str, Any],
 ) -> bool:
     """Plot series across ABC (right) and CDA (left, rotated & shifted)."""
+    abc_map = serieses_abc or {}
     cda_map = serieses_cda or {}
-    ordered_names: list[str] = list(serieses_abc.keys())
+    ordered_names: list[str] = list(abc_map.keys())
     for name in cda_map:
-        if name not in serieses_abc:
+        if name not in abc_map:
             ordered_names.append(name)
+
+    if not ordered_names:
+        return False
 
     styles = cfg["series_styles"]
     if len(styles) < len(ordered_names):
@@ -1288,7 +1296,7 @@ def _plot_double_series(
             f"but {len(ordered_names)} series were provided."
         )
 
-    total_points = sum(len(c.get("X", [])) for c in serieses_abc.values()) + sum(
+    total_points = sum(len(c.get("X", [])) for c in abc_map.values()) + sum(
         len(c.get("X", [])) for c in cda_map.values()
     )
     rasterized = _should_rasterize_points(total_points, cfg)
@@ -1298,12 +1306,10 @@ def _plot_double_series(
         style = styles[idx]
         labeled = False
 
-        if name in serieses_abc:
-            coords = serieses_abc[name]
-            if "X" not in coords or "Y" not in coords:
-                raise KeyError(f"Series '{name}' (ABC) must contain 'X' and 'Y' keys.")
-            xs = coords["X"]
-            ys = coords["Y"]
+        if name in abc_map:
+            coords = abc_map[name]
+            xs = coords.get("X", []) if coords else []
+            ys = coords.get("Y", []) if coords else []
             if len(xs) != len(ys):
                 raise ValueError(
                     f"Series '{name}' (ABC) has mismatched lengths: "
@@ -1327,10 +1333,8 @@ def _plot_double_series(
 
         if name in cda_map:
             coords = cda_map[name]
-            if "X" not in coords or "Y" not in coords:
-                raise KeyError(f"Series '{name}' (CDA) must contain 'X' and 'Y' keys.")
-            raw_xs = coords["X"]
-            raw_ys = coords["Y"]
+            raw_xs = coords.get("X", []) if coords else []
+            raw_ys = coords.get("Y", []) if coords else []
             if len(raw_xs) != len(raw_ys):
                 raise ValueError(
                     f"Series '{name}' (CDA) has mismatched lengths: "
@@ -1354,15 +1358,15 @@ def _plot_double_series(
                 rasterized=rasterized,
             )
 
-    return bool(ordered_names)
+    return True
 
 
 def create_double_ternary_chart(
-    serieses_abc: dict[str, dict[str, list[float]]],
+    serieses_abc: dict[str, dict[str, list[float]]] | None = None,
     serieses_cda: dict[str, dict[str, list[float]]] | None = None,
     info: dict[str, str | float] | None = None,
     *,
-    vertices: tuple[str, str, str, str] = ("A", "B", "C", "D"),
+    vertices: tuple[str, str, str, str] | None = None,
     vertex_descriptions: dict[str, str] | tuple[str, str, str, str] | None = None,
     legend_groups: LegendGroups | None = None,
     gap_pct: float | None = None,
@@ -1447,12 +1451,17 @@ def create_double_ternary_chart(
             else:
                 spine.set_visible(False)
 
-        _draw_double_triangle_base(ax, vertices, resolved_gap, cfg)
+        resolved_vertices = (
+            vertices if vertices is not None else ("A", "B", "C", "D")
+        )
+        _draw_double_triangle_base(ax, resolved_vertices, resolved_gap, cfg)
         has_series = _plot_double_series(
             ax, serieses_abc, serieses_cda, resolved_gap, cfg
         )
         _draw_info_box(ax, info, cfg)
-        vertex_text = _draw_vertex_box(ax, vertex_descriptions, vertices, cfg)
+        vertex_text = _draw_vertex_box(
+            ax, vertex_descriptions, resolved_vertices, cfg
+        )
 
         fig.tight_layout()
 

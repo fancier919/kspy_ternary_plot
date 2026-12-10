@@ -30,7 +30,7 @@ def _load_server_config(config_path: str | Path | None = None) -> dict[str, Any]
                 srv.update(data["server"])
 
     override_path: Path | None = None
-    if config_path is not None:
+    if config_path:
         override_path = Path(config_path)
     elif _USER_CONFIG_PATH.exists():
         override_path = _USER_CONFIG_PATH
@@ -233,7 +233,7 @@ def _post_render_payload(
 
 
 def render_via_server(
-    serieses: dict[str, dict[str, list[float]]],
+    serieses: dict[str, dict[str, list[float]]] | None = None,
     info: dict[str, str | float] | None = None,
     *,
     serieses_cda: dict[str, dict[str, list[float]]] | None = None,
@@ -289,16 +289,16 @@ def render_via_server(
         "transparent": transparent,
         "format": fmt,
         "config_path": (
-            str(Path(config_path).resolve()) if config_path is not None else None
+            str(Path(config_path).resolve()) if config_path else None
         ),
         "config": config,
     }
     if is_double:
-        payload["serieses_abc"] = serieses
+        payload["serieses_abc"] = serieses or {}
         payload["serieses_cda"] = serieses_cda
         payload["gap_pct"] = gap_pct
     else:
-        payload["serieses"] = serieses
+        payload["serieses"] = serieses or {}
 
     return _post_render_payload(
         payload,

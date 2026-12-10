@@ -98,7 +98,7 @@ def render_chart_spec_bytes(
 ) -> bytes:
     """Render a ChartSpec dict into image bytes (PNG, SVG, etc.)."""
     if _is_double_spec(spec):
-        serieses_abc_raw = spec.get("serieses_abc", spec.get("serieses"))
+        serieses_abc_raw = spec.get("serieses_abc", spec.get("serieses")) or {}
         if not isinstance(serieses_abc_raw, dict):
             raise TypeError(
                 "Double chart spec requires dict 'serieses_abc' or 'serieses'."
@@ -123,11 +123,11 @@ def render_chart_spec_bytes(
             legend_groups=spec.get("legend_groups"),
             gap_pct=spec.get("gap_pct"),
             svg_images=spec.get("svg_images"),
-            config_path=spec.get("config_path"),
-            config=spec.get("config"),
+            config_path=spec.get("config_path") or None,
+            config=spec.get("config") or None,
         )
     else:
-        serieses_raw = spec.get("serieses")
+        serieses_raw = spec.get("serieses") or {}
         if not isinstance(serieses_raw, dict):
             raise TypeError("Single chart spec requires dict 'serieses'.")
         serieses = cast(dict[str, dict[str, list[float]]], serieses_raw)
@@ -147,8 +147,8 @@ def render_chart_spec_bytes(
             vertex_descriptions=spec.get("vertex_descriptions"),
             legend_groups=spec.get("legend_groups"),
             svg_images=spec.get("svg_images"),
-            config_path=spec.get("config_path"),
-            config=spec.get("config"),
+            config_path=spec.get("config_path") or None,
+            config=spec.get("config") or None,
         )
 
     return save_ternary_chart_bytes(
@@ -377,6 +377,11 @@ class _ChartDetailDialog(QDialog):
 
         # Top zoom toolbar
         zoom_bar = QHBoxLayout()
+        btn_back = QPushButton("← 戻る", self)
+        btn_back.clicked.connect(self.accept)
+        zoom_bar.addWidget(btn_back)
+        zoom_bar.addSpacing(8)
+
         btn_in = QPushButton("拡大 (+)", self)
         btn_out = QPushButton("縮小 (-)", self)
         btn_fit = QPushButton("ウィンドウに合わせる", self)
@@ -647,8 +652,13 @@ class TernaryGalleryWindow(QMainWindow):
         root_layout.setContentsMargins(8, 8, 8, 8)
         root_layout.setSpacing(6)
 
-        # Toolbar row 1: View controls
+        # Toolbar row 1: Back + View controls
         bar1 = QHBoxLayout()
+        btn_back = QPushButton("← 戻る", self)
+        btn_back.clicked.connect(self.close)
+        bar1.addWidget(btn_back)
+        bar1.addSpacing(10)
+
         bar1.addWidget(QLabel("検索:", self))
         self._search_edit = QLineEdit(self)
         self._search_edit.setPlaceholderText("タイトルで絞り込み...")

@@ -38,7 +38,7 @@ def _warmup(*, preload_qt: bool = True) -> None:
 
 
 def _parse_vertices(raw: Any) -> tuple[str, str, str]:
-    if raw is None:
+    if not raw:
         return ("A", "B", "C")
     if isinstance(raw, list) and len(raw) == 3:
         return (str(raw[0]), str(raw[1]), str(raw[2]))
@@ -46,7 +46,7 @@ def _parse_vertices(raw: Any) -> tuple[str, str, str]:
 
 
 def _parse_double_vertices(raw: Any) -> tuple[str, str, str, str]:
-    if raw is None:
+    if not raw:
         return ("A", "B", "C", "D")
     if isinstance(raw, list) and len(raw) == 4:
         return (str(raw[0]), str(raw[1]), str(raw[2]), str(raw[3]))
@@ -56,7 +56,7 @@ def _parse_double_vertices(raw: Any) -> tuple[str, str, str, str]:
 def _parse_vertex_descriptions(
     raw: Any,
 ) -> dict[str, str] | tuple[str, str, str] | None:
-    if raw is None:
+    if not raw:
         return None
     if isinstance(raw, dict):
         return {str(k): str(v) for k, v in raw.items()}
@@ -68,7 +68,7 @@ def _parse_vertex_descriptions(
 def _parse_double_vertex_descriptions(
     raw: Any,
 ) -> dict[str, str] | tuple[str, str, str, str] | None:
-    if raw is None:
+    if not raw:
         return None
     if isinstance(raw, dict):
         return {str(k): str(v) for k, v in raw.items()}
@@ -113,8 +113,8 @@ def _render_from_payload(payload: dict[str, Any]) -> tuple[bytes, str]:
 
     svg_images = _parse_svg_images(payload.get("svg_images"))
     legend_groups = payload.get("legend_groups")
-    config_path = payload.get("config_path")
-    config = payload.get("config")
+    config_path = payload.get("config_path") or None
+    config = payload.get("config") or None
 
     is_double = (
         payload.get("chart_type") == "double"
@@ -122,9 +122,9 @@ def _render_from_payload(payload: dict[str, Any]) -> tuple[bytes, str]:
         or payload.get("serieses_cda") is not None
     )
     if is_double:
-        serieses_abc = payload.get("serieses_abc", payload.get("serieses"))
+        serieses_abc = payload.get("serieses_abc", payload.get("serieses")) or {}
         if not isinstance(serieses_abc, dict):
-            raise TypeError("'serieses' / 'serieses_abc' must be an object.")
+            raise TypeError("'serieses' / 'serieses_abc' must be an object or null.")
         serieses_cda = payload.get("serieses_cda")
         if serieses_cda is not None and not isinstance(serieses_cda, dict):
             raise TypeError("'serieses_cda' must be an object or null.")
@@ -147,9 +147,9 @@ def _render_from_payload(payload: dict[str, Any]) -> tuple[bytes, str]:
             config=config,
         )
     else:
-        serieses = payload.get("serieses")
+        serieses = payload.get("serieses") or {}
         if not isinstance(serieses, dict):
-            raise TypeError("'serieses' is required and must be an object.")
+            raise TypeError("'serieses' must be an object or null.")
         vertices_3 = _parse_vertices(payload.get("vertices"))
         vdesc_3 = _parse_vertex_descriptions(payload.get("vertex_descriptions"))
         fig, _ax = create_ternary_chart(
